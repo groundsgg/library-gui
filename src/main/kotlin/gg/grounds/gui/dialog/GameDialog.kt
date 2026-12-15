@@ -28,7 +28,13 @@ object GameDialog {
             else GameGrid.detail(model.cards, model.kits, model.pageIndex)
         val tabsTop = if (header == null) 36 else 117 + if (header.goal != null) 18 else 0
         val statusTop = tabsTop + if (model.tabs.isNotEmpty() || header == null) 36 else 0
-        val offset = (if (header == null) 0 else statusTop) + if (model.status != null) 18 else 0
+        val offset =
+            (if (header == null) 0 else statusTop) +
+                when {
+                    model.status != null -> 18
+                    header != null && model.tabs.isEmpty() -> CardGrid.LINE_HEIGHT
+                    else -> 0
+                }
         val footer =
             grid.cards.lastOrNull()?.let { it.y + it.height + offset + 9 } ?: (statusTop + 36)
         val pager = if (grid.pageCount > 1 && model.pagination != null) 27 else 0
@@ -80,7 +86,28 @@ object GameDialog {
                     model.cards.size > model.featured
             ) {
                 model.section?.let {
-                    label(it, Rect(6, 198, 372, 18), DialogFont.HINT, muted, centered = false)
+                    val band = Rect(6, 198 + offset, 372, 18)
+                    label(it, band, DialogFont.HINT, muted, centered = false)
+                    val start = band.x + DialogFont.HINT.fit(it, band.width, false).ink.width + 6
+                    // The pinned Vanilla underscore is a continuous 5x1 stroke. Overlap the
+                    // last tile to end exactly at the right edge, even for translated labels.
+                    if (start + 5 <= band.right) {
+                        for (x in start until band.right step 5) {
+                            val left = minOf(x, band.right - 5)
+                            label(
+                                "_",
+                                Rect(left, band.y + 8, 6, 1),
+                                DialogFont.HINT,
+                                TextColor.color(0xa4a4a4),
+                            )
+                            label(
+                                "_",
+                                Rect(left, band.y + 9, 6, 1),
+                                DialogFont.HINT,
+                                TextColor.color(0xdddddd),
+                            )
+                        }
+                    }
                 }
             }
             for (bounds in grid.cards) {
@@ -285,8 +312,8 @@ object GameDialog {
             centered = false,
         )
         if (!kits && card.play != null) {
-            art(DialogArt.CONTROL, rect.right - 103, rect.y + 9)
-            label(card.play, Rect(rect.right - 100, rect.y + 9, 90, 18), DialogFont.LABEL)
+            art(DialogArt.CONTROL, rect.right - 103, rect.y + 7)
+            label(card.play, Rect(rect.right - 100, rect.y + 7, 90, 18), DialogFont.LABEL)
         }
     }
 }

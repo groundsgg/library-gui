@@ -7,6 +7,45 @@ import net.kyori.adventure.text.event.ClickEvent
 
 class GameGridTest {
     @Test
+    fun `plain detail keeps a line of space between panorama and queue`() {
+        val join = ClickEvent.runCommand("/join")
+        val card = GameCard("getdown", "GetDown", action = join, play = "Play")
+        val model = GameDialogModel("GetDown", emptyList(), listOf(card), detail = card)
+        fun firstHit(view: GameDialogModel) =
+            GameDialog.render(view)
+                .children()
+                .takeWhile { it.clickEvent() != join }
+                .count { it == net.kyori.adventure.text.Component.newline() }
+        assertEquals(14, firstHit(model))
+        assertEquals(16, firstHit(model.copy(detail = card.copy(goal = "Rounds"))))
+        assertEquals(15, firstHit(model.copy(status = "Offline")))
+        assertEquals(17, firstHit(model.copy(tabs = listOf(DialogTab("All", true)))))
+    }
+
+    @Test
+    fun `section rule follows the translated label and only appears below featured cards`() {
+        val model =
+            GameDialogModel(
+                "Games",
+                emptyList(),
+                List(7) { GameCard("duel", "Duels") },
+                2,
+                section = "Weitere Spiele",
+            )
+        fun count(view: GameDialogModel, color: Int) =
+            GameDialog.render(view).children().count {
+                it.color()?.value() == color &&
+                    (it as? net.kyori.adventure.text.TextComponent)?.content() == "_"
+            }
+        val strokes = count(model, 0xa4a4a4)
+        assertTrue(strokes > 0)
+        assertEquals(strokes, count(model, 0xdddddd))
+        assertTrue(count(model.copy(section = "More"), 0xa4a4a4) > strokes)
+        assertEquals(0, count(model.copy(pageIndex = 1), 0xa4a4a4))
+        assertEquals(0, count(model.copy(featured = 0), 0xa4a4a4))
+    }
+
+    @Test
     fun `every card occurs once across nonoverlapping pages`() {
         for (featured in 0..2) for (count in listOf(0, 1, 5, 6, 7, 12)) {
             val first = GameGrid.layout(count, featured, 0)
