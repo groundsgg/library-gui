@@ -308,21 +308,33 @@ object CardDialog {
             pagination.next.copy(
                 action = pagination.next.action.takeIf { grid.pageIndex < grid.pageCount - 1 }
             )
-        control(previous, 42, y)
-        label(pagination.label, Rect(144, y, 96, 18), DialogFont.HINT, MUTED)
-        control(next, WIDTH - 42 - 96, y)
+        val rowHeight = CardGrid.CONTROL_ROW_HEIGHT
+        control(previous, 42, y, rowHeight)
+        label(pagination.label, controlFace(144, y, rowHeight), DialogFont.HINT, MUTED)
+        control(next, WIDTH - 42 - 96, y, rowHeight)
     }
 
-    private fun DialogCanvas.control(control: DialogControl, x: Int, y: Int) {
-        val rect = Rect(x, y, 96, 18)
+    private fun controlFace(x: Int, y: Int, rowHeight: Int): Rect {
+        val face = DialogArt.CONTROL
+        return Rect(x, y + (rowHeight - face.height + 1) / 2, face.width, face.height)
+    }
+
+    private fun DialogCanvas.control(
+        control: DialogControl,
+        x: Int,
+        y: Int,
+        rowHeight: Int = DialogArt.CONTROL.height,
+    ) {
+        val rect = controlFace(x, y, rowHeight)
         val enabled = control.action != null
-        if (enabled) art(DialogArt.CONTROL, x, y)
+        if (enabled) art(DialogArt.CONTROL, x, rect.y)
         label(
             control.label,
             rect.inset(6, 0, 6, 0),
             DialogFont.LABEL,
             if (enabled) BUTTON_TEXT else DISABLED,
         )
-        hit(rect, control.action)
+        // Minecraft resolves clicks in whole nine-pixel lines, including both edges of the face.
+        hit(Rect(x, y, rect.width, rowHeight), control.action)
     }
 }

@@ -144,7 +144,7 @@ class CardDialogTest {
                     .filter { it.font()?.value() == "menu/selector" }
                     .map { it.content().single().code },
             )
-            assertEquals(1, nodes.count { it.content() == "\uf2b0" })
+            assertEquals(1, nodes.count { it.content() == "\uf2b5" })
             val active = if (page == 0) "next" else "previous"
             val inactive = if (page == 0) "previous" else "next"
             assertEquals(0xF3F0EA, nodes.single { it.content() == active }.color()?.value())
@@ -201,7 +201,17 @@ class CardDialogTest {
                 )
             assertEquals(35, texts(body).count { it == "\n" } + 1)
             assertEquals(action("done"), clickAt(body, 155, footer + 28))
-            assertEquals(if (page > 0) action("prev") else null, clickAt(body, 50, footer + 1))
+            for (offset in listOf(5, 14, 22)) {
+                assertEquals(
+                    if (page > 0) action("prev") else null,
+                    clickAt(body, 50, footer + offset),
+                )
+                assertEquals(
+                    if ((page + 1) * 8 < count) action("next") else null,
+                    clickAt(body, 260, footer + offset),
+                )
+            }
+            assertEquals(null, clickAt(body, 260, footer + 27))
             assertEquals(
                 if ((page + 1) * 8 < count) action("next") else null,
                 clickAt(body, 260, footer + 1),
