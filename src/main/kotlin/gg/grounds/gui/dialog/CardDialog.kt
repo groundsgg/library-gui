@@ -149,11 +149,11 @@ object CardDialog {
         return canvas.render()
     }
 
-    private fun DialogCanvas.frame(height: Int, tabs: Boolean) {
+    internal fun DialogCanvas.frame(height: Int, tabs: Boolean?) {
         tile(Rect(3, LINE, FRAME_WIDTH - 6, 27), DialogArt.HEADER, DialogArt.HEADER_EDGE)
-        if (tabs) {
+        if (tabs == true) {
             tile(Rect(0, 36, FRAME_WIDTH, 72), DialogArt.NAVIGATION, DialogArt.NAVIGATION_EDGE)
-        } else {
+        } else if (tabs == false) {
             tile(Rect(0, 36, FRAME_WIDTH, 72), DialogArt.FILL, DialogArt.FILL_EDGE)
         }
         tile(Rect(9, 0, FRAME_WIDTH - 18, LINE), DialogArt.TOP, DialogArt.TOP_EDGE)
@@ -319,7 +319,7 @@ object CardDialog {
         retry?.let { control(it, WIDTH / 2 - 48, y + 18) }
     }
 
-    private fun DialogCanvas.pagination(y: Int, grid: GridLayout, pagination: DialogPagination) {
+    internal fun DialogCanvas.pagination(y: Int, grid: GridLayout, pagination: DialogPagination) {
         val previous =
             pagination.previous.copy(
                 action = pagination.previous.action.takeIf { grid.pageIndex > 0 }
@@ -339,7 +339,7 @@ object CardDialog {
         return Rect(x, y + (rowHeight - face.height + 1) / 2, face.width, face.height)
     }
 
-    private fun DialogCanvas.control(
+    internal fun DialogCanvas.control(
         control: DialogControl,
         x: Int,
         y: Int,

@@ -106,6 +106,16 @@ internal class DialogCanvas(height: Int) {
             Draw(x, sprite.width + 1, sprite.component(dy, color))
     }
 
+    fun compass(code: Int, x: Int, y: Int, width: Int) {
+        require(y % CardGrid.LINE_HEIGHT == 0)
+        val component =
+            Component.text(code.toChar())
+                .font(Key.key("grounds", "menu/compass"))
+                .color(NamedTextColor.WHITE)
+                .shadowColor(ShadowColor.none())
+        lines[y / CardGrid.LINE_HEIGHT].art += Draw(x, width + 1, component)
+    }
+
     fun tile(rect: Rect, tile: DialogArt, edge: DialogArt) {
         for (y in rect.y until rect.bottom step tile.height) {
             var x = rect.x

@@ -1,0 +1,91 @@
+package gg.grounds.gui.dialog
+
+import net.kyori.adventure.text.event.ClickEvent
+
+data class GameDialogModel(
+    val title: String,
+    val tabs: List<DialogTab>,
+    val cards: List<GameCard>,
+    val featured: Int = 0,
+    val pageIndex: Int = 0,
+    val detail: GameCard? = null,
+    val kits: Boolean = false,
+    val status: String? = null,
+    val pagination: DialogPagination? = null,
+    val controls: List<DialogControl> = emptyList(),
+)
+
+data class GameCard(
+    val id: String,
+    val title: String,
+    val detail: String = "",
+    val action: ClickEvent<*>? = null,
+    val badge: String? = null,
+    val goal: String? = null,
+    val play: String? = null,
+)
+
+/** Coordinates use whole nine-pixel dialog lines for all clickable regions. */
+object GameGrid {
+    fun layout(count: Int, featured: Int, page: Int): GridLayout {
+        require(count >= 0 && featured in 0..2)
+        val large = minOf(count, featured)
+        val capacity = if (large == 1) 5 else 6
+        val pages = 1 + (maxOf(0, count - capacity) + 5) / 6
+        val current = page.coerceIn(0, pages - 1)
+        val first = if (current == 0) 0 else capacity + (current - 1) * 6
+        val highlights = if (current == 0) large else 0
+        val cards =
+            List(minOf(count - first, if (current == 0) capacity else 6)) { slot ->
+                if (slot < highlights)
+                    CardBounds(slot, 6 + slot * 189, 72, if (highlights == 1) 372 else 183, 81)
+                else {
+                    val pos = slot - highlights
+                    CardBounds(
+                        first + slot,
+                        6 + pos % 2 * 189,
+                        72 + (if (highlights > 0) 90 else 0) + pos / 2 * 54,
+                        183,
+                        45,
+                    )
+                }
+            }
+        return grid(current, pages, first, cards)
+    }
+
+    /** Detail coordinates are relative to the bottom of the optional goal, tabs and status. */
+    fun detail(cards: List<GameCard>, kits: Boolean, page: Int): GridLayout {
+        val columns =
+            when {
+                !kits -> 1
+                cards.any { DialogFont.LABEL.fit(it.title, 384, true).ink.width > 90 } -> 2
+                else -> 3
+            }
+        val capacity = columns * 3
+        val pages = maxOf(1, (cards.size + capacity - 1) / capacity)
+        val current = page.coerceIn(0, pages - 1)
+        val first = current * capacity
+        val step = 378 / columns
+        val bounds =
+            List(minOf(capacity, cards.size - first)) { slot ->
+                CardBounds(
+                    first + slot,
+                    6 + slot % columns * step,
+                    slot / columns * 45,
+                    step - 6,
+                    36,
+                )
+            }
+        return grid(current, pages, first, bounds)
+    }
+
+    private fun grid(page: Int, pages: Int, first: Int, cards: List<CardBounds>) =
+        GridLayout(
+            page,
+            pages,
+            first,
+            cards,
+            cards.distinctBy { it.y }.size,
+            (cards.lastOrNull()?.let { it.y + it.height } ?: 72) + 18 + if (pages > 1) 27 else 0,
+        )
+}

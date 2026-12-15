@@ -1,0 +1,94 @@
+package gg.grounds.gui.dialog
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import net.kyori.adventure.text.event.ClickEvent
+
+class GameGridTest {
+    @Test
+    fun `every card occurs once across nonoverlapping pages`() {
+        for (featured in 0..2) for (count in listOf(0, 1, 5, 6, 7, 12)) {
+            val first = GameGrid.layout(count, featured, 0)
+            val pages = List(first.pageCount) { GameGrid.layout(count, featured, it) }
+            assertEquals((0 until count).toList(), pages.flatMap { it.cards }.map { it.index })
+            assertEquals(minOf(count, if (featured == 1) 5 else 6), first.cards.size)
+            for (page in pages) {
+                assertTrue(count == 0 || page.cards.isNotEmpty())
+                for ((i, a) in page.cards.withIndex()) {
+                    assertTrue(
+                        a.y % 9 == 0 &&
+                            a.height % 9 == 0 &&
+                            a.x + a.width <= 384 &&
+                            a.y + a.height <= page.bodyHeight
+                    )
+                    assertTrue(
+                        page.cards.drop(i + 1).none { b ->
+                            b.x < a.x + a.width && b.y < a.y + a.height
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `featured artwork and goal share a click target on every line`() {
+        val action = ClickEvent.runCommand("/test")
+        val card = GameCard("unknown", "New game", action = action, goal = "Rounds 2/3   +150 XP")
+        val body = GameDialog.render(GameDialogModel("Games", emptyList(), listOf(card), 1))
+        val lines = mutableSetOf<Int>()
+        var line = 0
+        for (child in body.children()) {
+            if (child == net.kyori.adventure.text.Component.newline()) line++
+            if (child.clickEvent() == action) lines.add(line)
+        }
+        assertEquals((8..16).toSet(), lines)
+        assertTrue(
+            body.children().any {
+                it.color() == net.kyori.adventure.text.format.TextColor.color(0xbfff45)
+            }
+        )
+    }
+
+    @Test
+    fun `overview and detail dialogs preserve their actions`() {
+        val action = ClickEvent.runCommand("/test")
+        val cards =
+            List(9) {
+                GameCard(
+                    "bedwars",
+                    "BedWars",
+                    "Squads",
+                    action,
+                    "Daily",
+                    "Rounds 2/3   +150 XP",
+                    "Play",
+                )
+            }
+        val model =
+            GameDialogModel(
+                "Games",
+                List(3) { DialogTab("Test", it == 0, action) },
+                cards,
+                2,
+                controls = listOf(DialogControl("Back", action)),
+            )
+        assertEquals(9, GameGrid.detail(cards, true, 0).cards.size)
+        assertEquals(
+            6,
+            GameGrid.detail(cards.map { it.copy(title = "Long translated kit name") }, true, 0)
+                .cards
+                .size,
+        )
+        for (dialog in
+            listOf(
+                model,
+                model.copy(detail = cards.first(), kits = true, status = "Ranked"),
+                model.copy(detail = cards.first(), tabs = emptyList()),
+            )) {
+            val body = GameDialog.render(dialog)
+            assertTrue(body.children().any { it.clickEvent() == action })
+        }
+    }
+}
