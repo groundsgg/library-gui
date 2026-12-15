@@ -47,7 +47,7 @@ object GameDialog {
                 header.goal?.let { goal(it, 6, 117, 372) }
             }
             model.tabs.forEachIndexed { index, tab ->
-                val x = (384 - model.tabs.size * 116) / 2 + index * 116
+                val x = (384 - model.tabs.size * 100) / 2 + index * 100 + 6
                 art(
                     if (tab.selected) DialogArt.TAB_SQUARE_SELECTED else DialogArt.TAB_SQUARE,
                     x + 3,
@@ -63,23 +63,50 @@ object GameDialog {
                 compass(0xE090 + icon, x + 8, tabsTop + 9, 18)
                 label(
                     tab.label,
-                    Rect(x + 35, tabsTop, 79, 36),
+                    Rect(x + 36, tabsTop, 60, 36),
                     DialogFont.LABEL,
                     if (tab.selected) ink else muted,
                     tab.selected,
                     false,
                 )
-                hit(Rect(x, tabsTop, 116, 36), tab.action.takeUnless { tab.selected })
+                hit(
+                    Rect(x, tabsTop, 94, 36),
+                    tab.action.takeUnless { tab.selected },
+                    Component.text(tab.label),
+                )
             }
             model.status?.let {
                 label(it, Rect(7, statusTop, 370, 18), DialogFont.HINT, muted, centered = false)
+            }
+            if (
+                header == null &&
+                    grid.pageIndex == 0 &&
+                    model.featured > 0 &&
+                    model.cards.size > model.featured
+            ) {
+                model.section?.let {
+                    label(it, Rect(6, 198, 372, 18), DialogFont.HINT, muted, centered = false)
+                }
             }
             for (bounds in grid.cards) {
                 val card = model.cards[bounds.index]
                 val rect = Rect(bounds.x, bounds.y + offset, bounds.width, bounds.height)
                 if (header == null) picture(card, rect, false)
                 else choice(card, rect, model.kits, header.id)
-                hit(rect, card.action)
+                val tip =
+                    Component.text(card.title, gold)
+                        .append(
+                            (card.hover
+                                    ?: listOfNotNull(card.detail, card.play)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "))
+                                .takeIf { it.isNotBlank() }
+                                ?.let {
+                                    Component.newline()
+                                        .append(Component.text(it, TextColor.color(0xffffff)))
+                                } ?: Component.empty()
+                        )
+                hit(rect, card.action, tip)
             }
             with(CardDialog) {
                 if (pager > 0) canvas.pagination(footer, grid, requireNotNull(model.pagination))
@@ -96,9 +123,9 @@ object GameDialog {
     }
 
     private fun DialogCanvas.picture(card: GameCard, rect: Rect, header: Boolean) {
-        val mode = if (card.id == "duels") "duel" else card.id
+        val mode = if (card.id == "duels" || card.id == "queue/duel") "duel" else card.id
         val code = 0xE000 + 16 * modes.indexOf(mode).coerceAtLeast(0)
-        val small = rect.height == 45
+        val small = rect.height == 54
         if (rect.width == 372) {
             val left = code + if (header) 4 else 2
             compass(left, rect.x, rect.y, 186)
@@ -111,7 +138,7 @@ object GameDialog {
                 compass(if (purple) 0xE082 else 0xE081, rect.x, rect.y + 9, 122)
                 label(
                     it,
-                    Rect(rect.x + 4, rect.y + 9, 114, 15),
+                    Rect(rect.x + 18, rect.y + 9, 101, 15),
                     DialogFont.HINT,
                     if (purple) TextColor.color(0xffffff) else ink,
                     true,
@@ -119,20 +146,26 @@ object GameDialog {
             }
             card.goal?.let { goal(it, rect.x, rect.bottom - 18, rect.width) }
         }
-        val left = if (small) 35 else 42
-        val bottom = rect.bottom - if (featured) 19 else 2
+        val left = if (small) 39 else 48
+        val bottom = rect.bottom - if (featured) 23 else 5
         val width = rect.width - left - 4
-        label(
-            card.title,
-            Rect(rect.x + left, bottom - 30, width, 16),
-            if (small) DialogFont.LABEL else DialogFont.HEADER,
-            bold = true,
-            centered = false,
-        )
+        if (!featured || !featuredTitle(card.title, rect.x + left, rect.y + 63, width))
+            label(
+                card.title,
+                Rect(rect.x + left, bottom - 30, width, 16),
+                if (DialogFont.HEADER.fit(card.title, 384, true).ink.width <= width)
+                    DialogFont.HEADER
+                else DialogFont.LABEL,
+                bold = true,
+                shadow = true,
+                centered = false,
+            )
         label(
             card.detail,
-            Rect(rect.x + left, bottom - 14, width, 13),
+            Rect(rect.x + left, bottom - 13, width, 13),
             DialogFont.HINT,
+            TextColor.color(0xffeed9),
+            shadow = true,
             centered = false,
         )
     }

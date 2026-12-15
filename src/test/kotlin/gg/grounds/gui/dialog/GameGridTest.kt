@@ -41,9 +41,12 @@ class GameGridTest {
         var line = 0
         for (child in body.children()) {
             if (child == net.kyori.adventure.text.Component.newline()) line++
-            if (child.clickEvent() == action) lines.add(line)
+            if (child.clickEvent() == action) {
+                assertTrue(child.hoverEvent() != null)
+                lines.add(line)
+            }
         }
-        assertEquals((8..16).toSet(), lines)
+        assertEquals((9..21).toSet(), lines)
         assertTrue(
             body.children().any {
                 it.color() == net.kyori.adventure.text.format.TextColor.color(0xbfff45)

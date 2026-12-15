@@ -4,11 +4,13 @@ import gg.grounds.gui.layout.Rect
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.ShadowColor
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
 
+private val CAPTION_SHADOW = ShadowColor.shadowColor(0xE5100B15.toInt())
 private val ART_FONT = Key.key("grounds", "menu/art")
 private val SELECTOR_FONT = Key.key("grounds", "menu/selector")
 private val CURRENT_ART_FONT = Key.key("grounds", "menu/current_art")
@@ -90,7 +92,7 @@ internal enum class DialogArt(
 internal class DialogCanvas(height: Int) {
     private data class Draw(val x: Int, val advance: Int, val component: Component)
 
-    private data class Hit(val rect: Rect, val action: ClickEvent<*>)
+    private data class Hit(val rect: Rect, val action: ClickEvent<*>, val hover: Component?)
 
     private class Line {
         val art = mutableListOf<Draw>()
@@ -137,6 +139,7 @@ internal class DialogCanvas(height: Int) {
         color: TextColor = NamedTextColor.WHITE,
         bold: Boolean = false,
         centered: Boolean = true,
+        shadow: Boolean = false,
     ) {
         val text = font.fit(value, rect.width, bold)
         if (text.runs.isEmpty()) return
@@ -149,17 +152,34 @@ internal class DialogCanvas(height: Int) {
                 Component.text(content)
                     .font(font.key(dy, vanilla))
                     .color(color)
-                    .shadowColor(ShadowColor.none())
+                    .shadowColor(if (shadow) CAPTION_SHADOW else ShadowColor.none())
                     .decoration(TextDecoration.BOLD, bold)
             lines[y / CardGrid.LINE_HEIGHT].labels += Draw(cursor, advance, run)
             cursor += advance
         }
     }
 
-    fun hit(rect: Rect, action: ClickEvent<*>?) {
+    /**
+     * Double-size Vanilla ASCII for short featured names. Keep the measured font for other scripts.
+     */
+    fun featuredTitle(value: String, x: Int, y: Int, width: Int): Boolean {
+        if (value.isEmpty() || value.any { it !in 'A'..'Z' && it !in 'a'..'z' }) return false
+        val advance = DialogFont.HINT.fit(value, 384, false).runs.sumOf { it.advance } * 2
+        if (advance > width || y % 9 != 0) return false
+        val text =
+            Component.text(value)
+                .font(Key.key("grounds", "menu/compass_title"))
+                .color(NamedTextColor.WHITE)
+                .shadowColor(CAPTION_SHADOW)
+                .decorate(TextDecoration.BOLD)
+        lines[y / 9].labels += Draw(x, advance, text)
+        return true
+    }
+
+    fun hit(rect: Rect, action: ClickEvent<*>?, hover: Component? = null) {
         if (action == null) return
         check(rect.y % CardGrid.LINE_HEIGHT == 0 && rect.height % CardGrid.LINE_HEIGHT == 0)
-        val hit = Hit(rect, action)
+        val hit = Hit(rect, action, hover)
         for (row in rect.y / CardGrid.LINE_HEIGHT until rect.bottom / CardGrid.LINE_HEIGHT) {
             lines[row].hits += hit
         }
@@ -173,7 +193,7 @@ internal class DialogCanvas(height: Int) {
 
             // Minecraft tests each line's invisible 9px bitmap strips from left to right.
             // Art and labels carry no events, so the pixels they paint cannot claim another hit.
-            for ((rect, action) in line.hits.sortedBy { it.rect.x }) {
+            for ((rect, action, hover) in line.hits.sortedBy { it.rect.x }) {
                 check(rect.x >= cursor) { "Dialog hit areas must not overlap" }
                 body.move(rect.x - cursor)
                 for (bit in 0..8) {
@@ -184,6 +204,7 @@ internal class DialogCanvas(height: Int) {
                             .color(NamedTextColor.WHITE)
                             .shadowColor(ShadowColor.none())
                             .clickEvent(action)
+                            .hoverEvent(hover?.let { HoverEvent.showText(it) })
                     )
                     body.move(-1)
                 }

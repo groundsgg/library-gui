@@ -13,6 +13,7 @@ data class GameDialogModel(
     val status: String? = null,
     val pagination: DialogPagination? = null,
     val controls: List<DialogControl> = emptyList(),
+    val section: String? = null,
 )
 
 data class GameCard(
@@ -23,6 +24,7 @@ data class GameCard(
     val badge: String? = null,
     val goal: String? = null,
     val play: String? = null,
+    val hover: String? = null,
 )
 
 /** Coordinates use whole nine-pixel dialog lines for all clickable regions. */
@@ -38,15 +40,15 @@ object GameGrid {
         val cards =
             List(minOf(count - first, if (current == 0) capacity else 6)) { slot ->
                 if (slot < highlights)
-                    CardBounds(slot, 6 + slot * 189, 72, if (highlights == 1) 372 else 183, 81)
+                    CardBounds(slot, 6 + slot * 189, 81, if (highlights == 1) 372 else 183, 117)
                 else {
                     val pos = slot - highlights
                     CardBounds(
                         first + slot,
                         6 + pos % 2 * 189,
-                        72 + (if (highlights > 0) 90 else 0) + pos / 2 * 54,
+                        81 + (if (highlights > 0) 135 else 0) + pos / 2 * 63,
                         183,
-                        45,
+                        54,
                     )
                 }
             }
