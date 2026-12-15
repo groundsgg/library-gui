@@ -1,0 +1,302 @@
+package gg.grounds.gui.dialog
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.TextComponent
+import net.kyori.adventure.text.event.ClickEvent
+
+class CardDialogTest {
+    @Test
+    fun `only the current page and enabled controls carry actions`() {
+        val cards = (1..9).map { DialogCard("Lobby $it", "–", it == 2, action("lobby$it")) }
+        val model =
+            DialogModel(
+                "Sélectionner un salon",
+                listOf(
+                    DialogTab("Salons", true, action("activeTab")),
+                    DialogTab("Régions", false, action("regions")),
+                ),
+                cards,
+                pagination = DialogPagination("1 / 2", control("previous"), control("next")),
+                done = control("done"),
+            )
+
+        val firstPage = CardDialog.render(model)
+        assertEquals(
+            (listOf(1) + (3..8)).map { action("lobby$it") }.toSet() +
+                setOf(action("regions"), action("next"), action("done")),
+            events(firstPage),
+        )
+        assertTrue(texts(firstPage).any { it == "–" })
+
+        val lastPage = CardDialog.render(model.copy(pageIndex = 99))
+        assertEquals(
+            setOf(action("lobby9"), action("regions"), action("previous"), action("done")),
+            events(lastPage),
+        )
+        assertTrue(texts(lastPage).any { it == "Lobby 9" })
+        assertFalse(texts(lastPage).any { it == "Lobby 8" })
+    }
+
+    @Test
+    fun `empty error state exposes refresh and done`() {
+        val model =
+            DialogModel(
+                "Lobby-Auswahl",
+                emptyList(),
+                emptyList(),
+                status = DialogStatus("Versuche es erneut.", control("retry")),
+                pagination = DialogPagination("1 / 1", control("previous"), control("next")),
+                done = control("done"),
+            )
+
+        val body = CardDialog.render(model)
+        assertTrue(texts(body).any { it == "Versuche es erneut." })
+        assertEquals(setOf(action("retry"), action("done")), events(body))
+    }
+
+    @Test
+    fun `long accented labels fit without extending the hit area`() {
+        val longLabel = "Régions d’hébergement disponibles ".repeat(20)
+        val short = DialogCard("Lobby", "Du bist hier", action = action("join"))
+        val model = DialogModel("Lobby-Auswahl", emptyList(), listOf(short), done = control("done"))
+        val regular = CardDialog.render(model)
+        val long =
+            CardDialog.render(
+                model.copy(title = longLabel, cards = listOf(short.copy(title = longLabel)))
+            )
+
+        val labels = texts(long)
+        assertFalse(labels.any { it == longLabel })
+        assertTrue(labels.any { it.startsWith("Régions") })
+        assertTrue(labels.any { it == "…" })
+        assertEquals(hitStrips(regular), hitStrips(long))
+    }
+
+    @Test
+    fun `click strips cover only each card's own rows and columns`() {
+        val (left, right, last) =
+            listOf("left", "right", "last").map { DialogCard(it, "", action = action(it)) }
+        val model = DialogModel("Lobby-Auswahl", emptyList(), listOf(left, right, last))
+        val body = CardDialog.render(model)
+
+        assertEquals(action("left"), clickAt(body, 6, 108))
+        assertEquals(action("left"), clickAt(body, 188, 143))
+        assertEquals(null, clickAt(body, 189, 108))
+        assertEquals(null, clickAt(body, 194, 143))
+        assertEquals(action("right"), clickAt(body, 195, 108))
+        assertEquals(action("right"), clickAt(body, 377, 143))
+        assertEquals(null, clickAt(body, 378, 108))
+        assertEquals(action("last"), clickAt(body, 6, 144))
+        assertEquals(null, clickAt(body, 195, 144))
+        assertEquals(null, clickAt(body, 6, 180))
+    }
+
+    @Test
+    fun `later background rows cannot cover pager retry or done labels`() {
+        val pages = List(17) { DialogCard("Lobby $it", "24 Spieler") }
+        val model =
+            DialogModel(
+                "Lobby-Auswahl",
+                listOf(
+                    DialogTab("Lobbys", true, icon = DialogIcon.GENERAL),
+                    DialogTab("Regionen", false, action("regions"), DialogIcon.REGION),
+                ),
+                pages,
+                pagination = DialogPagination("Seite", control("Zurück"), control("Weiter")),
+                done = control("Fertig"),
+            )
+        for (page in 0..2) {
+            val body = CardDialog.render(model.copy(pageIndex = page))
+            val footer =
+                CardGrid.CONTENT_TOP + CardGrid.layout(pages.size, page).rows * CardGrid.ROW_HEIGHT
+            assertClear(body, footer, 54)
+            assertEquals(0x101010, parts(body).first { it.content() == "Lobbys" }.color()?.value())
+            assertEquals(action("regions"), clickAt(body, 250, 85))
+        }
+        val empty =
+            CardDialog.render(
+                model.copy(cards = emptyList(), status = DialogStatus("Leer", control("Erneut")))
+            )
+        assertClear(empty, CardGrid.CONTENT_TOP, 63)
+    }
+
+    @Test
+    fun `selector tabs use dedicated icons and inactive directions have no button face`() {
+        val model =
+            DialogModel(
+                "Lobby-Auswahl",
+                listOf(
+                    DialogTab("Lobbys", true, icon = DialogIcon.LOBBY),
+                    DialogTab("Regionen", false, action("regions"), DialogIcon.GLOBE),
+                ),
+                List(9) { DialogCard("Lobby", "12 Spieler") },
+                pagination = DialogPagination("1 / 2", control("previous"), control("next")),
+            )
+        for (page in 0..1) {
+            val nodes = parts(CardDialog.render(model.copy(pageIndex = page)))
+            assertEquals(
+                listOf(0xe000, 0xe010),
+                nodes
+                    .filter { it.font()?.value() == "menu/selector" }
+                    .map { it.content().single().code },
+            )
+            assertEquals(0xDADADA, nodes.single { it.content() == "\uf2b5" }.color()?.value())
+            val active = if (page == 0) "next" else "previous"
+            val inactive = if (page == 0) "previous" else "next"
+            assertEquals(0xF3F0EA, nodes.single { it.content() == active }.color()?.value())
+            assertEquals(0x505050, nodes.single { it.content() == inactive }.color()?.value())
+            assertEquals(0x333333, nodes.single { it.content() == "1 / 2" }.color()?.value())
+        }
+    }
+
+    @Test
+    fun `ticket stamps respect selection and leave plain cards alone`() {
+        val cards =
+            listOf(
+                DialogCard("A", "", ticket = TicketStamp.LOBBY),
+                DialogCard("B", "", ticket = TicketStamp.EUROPE),
+                DialogCard(
+                    "Amérique du Nord",
+                    "",
+                    selected = true,
+                    ticket = TicketStamp.NORTH_AMERICA,
+                ),
+                DialogCard("D", ""),
+            )
+        val nodes = parts(CardDialog.render(DialogModel("Test", emptyList(), cards)))
+        assertTrue(nodes.any { it.content() == "Amérique du Nord" })
+        assertEquals(
+            listOf(0xe020, 0xe005, 0xe020, 0xe057, 0xe030, 0xe068, 0xe0b7),
+            nodes
+                .filter { it.font()?.value() == "menu/selector" }
+                .map { it.content().single().code },
+        )
+    }
+
+    @Test
+    fun `centered loading text keeps its dots on the same baseline`() {
+        val body =
+            CardDialog.render(
+                DialogModel(
+                    "Lobby",
+                    emptyList(),
+                    emptyList(),
+                    status = DialogStatus("Loading …"),
+                    reserveFullPage = true,
+                )
+            )
+        assertTrue(
+            parts(body).any {
+                it.content() == "Loading ..." &&
+                    it.font()?.value()?.startsWith("menu/concept_hint_") == true
+            }
+        )
+    }
+
+    @Test
+    fun `reserved page keeps controls anchored through empty partial and full pages`() {
+        val model =
+            DialogModel(
+                "Lobby",
+                emptyList(),
+                emptyList(),
+                pagination = DialogPagination("page", control("prev"), control("next")),
+                done = control("done"),
+                reserveFullPage = true,
+            )
+        val footer = CardGrid.CONTENT_TOP + 4 * CardGrid.ROW_HEIGHT
+        for ((count, page) in
+            listOf(0 to 0, 1 to 0, 6 to 0, 8 to 0, 9 to 0, 9 to 1, 17 to 1, 17 to 2)) {
+            val body =
+                CardDialog.render(
+                    model.copy(
+                        cards = List(count) { DialogCard("Lobby", "", action = action("join")) },
+                        pageIndex = page,
+                        status = if (count == 0) DialogStatus("Loading", control("retry")) else null,
+                    )
+                )
+            assertEquals(35, texts(body).count { it == "\n" } + 1)
+            if (count == 0) {
+                val middle = (CardGrid.CONTENT_TOP + footer) / 2
+                assertEquals(null, clickAt(body, 155, CardGrid.CONTENT_TOP + 20))
+                assertEquals(action("retry"), clickAt(body, 155, middle))
+                assertEquals(action("retry"), clickAt(body, 155, middle + 17))
+                assertEquals(null, clickAt(body, 155, middle + 18))
+            }
+            assertEquals(action("done"), clickAt(body, 155, footer + 28))
+            for (offset in listOf(5, 14, 22)) {
+                assertEquals(
+                    if (page > 0) action("prev") else null,
+                    clickAt(body, 50, footer + offset),
+                )
+                assertEquals(
+                    if ((page + 1) * 8 < count) action("next") else null,
+                    clickAt(body, 260, footer + offset),
+                )
+            }
+            assertEquals(null, clickAt(body, 260, footer + 27))
+            assertEquals(
+                if ((page + 1) * 8 < count) action("next") else null,
+                clickAt(body, 260, footer + 1),
+            )
+            if (count <= 1 || page == 2) assertEquals(null, clickAt(body, 30, footer - 1))
+        }
+    }
+
+    private fun assertClear(body: Component, top: Int, height: Int) {
+        var y = 0
+        for (part in parts(body)) {
+            if (part.content() == "\n") y += 9
+            if (y in top until top + height && y !in listOf(top, top + height - 27)) {
+                assertFalse(
+                    part.font()?.value() == "menu/art" &&
+                        part.content().first().code in setOf(0xe5a0, 0xe7f0),
+                    "Background overpaint at $y",
+                )
+            }
+        }
+    }
+
+    private fun clickAt(body: Component, x: Int, y: Int): ClickEvent<*>? {
+        var line = 0
+        var cursor = 0
+        val targetLine = y / 9
+        for (part in parts(body)) {
+            if (part.content() == "\n") {
+                if (line++ == targetLine) return null
+                continue
+            }
+            if (line != targetLine) continue
+            if (part.font()?.value() == "menu/space") {
+                for (glyph in part.content()) {
+                    cursor +=
+                        if (glyph.code < 0xF820) -(1 shl (glyph.code - 0xF800))
+                        else 1 shl (glyph.code - 0xF820)
+                }
+                continue
+            }
+            val action = part.clickEvent() ?: return null
+            val bit = (part.content().single().code - 0xE070) / 16
+            val width = 1 shl bit
+            if (x in cursor until cursor + width) return action
+            cursor += width + 1
+        }
+        return null
+    }
+
+    private fun control(key: String) = DialogControl(key, action(key))
+
+    private fun action(key: String) = ClickEvent.runCommand("/test $key")
+
+    private fun parts(body: Component) = body.children().filterIsInstance<TextComponent>()
+
+    private fun texts(body: Component) = parts(body).map { it.content() }
+
+    private fun events(body: Component) = parts(body).mapNotNull { it.clickEvent() }.toSet()
+
+    private fun hitStrips(body: Component) = parts(body).filter { it.clickEvent() != null }
+}
