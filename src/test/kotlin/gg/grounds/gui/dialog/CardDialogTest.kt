@@ -139,16 +139,16 @@ class CardDialogTest {
         for (page in 0..1) {
             val nodes = parts(CardDialog.render(model.copy(pageIndex = page)))
             assertEquals(
-                listOf(0xe006, 0xe016),
+                listOf(0xe000, 0xe010),
                 nodes
                     .filter { it.font()?.value() == "menu/selector" }
                     .map { it.content().single().code },
             )
-            assertEquals(1, nodes.count { it.content() == "\uf2b5" })
+            assertEquals(0xDADADA, nodes.single { it.content() == "\uf2b5" }.color()?.value())
             val active = if (page == 0) "next" else "previous"
             val inactive = if (page == 0) "previous" else "next"
             assertEquals(0xF3F0EA, nodes.single { it.content() == active }.color()?.value())
-            assertEquals(0x545454, nodes.single { it.content() == inactive }.color()?.value())
+            assertEquals(0x505050, nodes.single { it.content() == inactive }.color()?.value())
             assertEquals(0x333333, nodes.single { it.content() == "1 / 2" }.color()?.value())
         }
     }
@@ -178,6 +178,26 @@ class CardDialogTest {
     }
 
     @Test
+    fun `centered loading text keeps its dots on the same baseline`() {
+        val body =
+            CardDialog.render(
+                DialogModel(
+                    "Lobby",
+                    emptyList(),
+                    emptyList(),
+                    status = DialogStatus("Loading …"),
+                    reserveFullPage = true,
+                )
+            )
+        assertTrue(
+            parts(body).any {
+                it.content() == "Loading ..." &&
+                    it.font()?.value()?.startsWith("menu/concept_hint_") == true
+            }
+        )
+    }
+
+    @Test
     fun `reserved page keeps controls anchored through empty partial and full pages`() {
         val model =
             DialogModel(
@@ -200,6 +220,13 @@ class CardDialogTest {
                     )
                 )
             assertEquals(35, texts(body).count { it == "\n" } + 1)
+            if (count == 0) {
+                val middle = (CardGrid.CONTENT_TOP + footer) / 2
+                assertEquals(null, clickAt(body, 155, CardGrid.CONTENT_TOP + 20))
+                assertEquals(action("retry"), clickAt(body, 155, middle))
+                assertEquals(action("retry"), clickAt(body, 155, middle + 17))
+                assertEquals(null, clickAt(body, 155, middle + 18))
+            }
             assertEquals(action("done"), clickAt(body, 155, footer + 28))
             for (offset in listOf(5, 14, 22)) {
                 assertEquals(

@@ -69,7 +69,8 @@ object CardDialog {
     private const val LINE = CardGrid.LINE_HEIGHT
     private val INK = TextColor.color(0x101010)
     private val MUTED = TextColor.color(0x333333)
-    private val DISABLED = TextColor.color(0x545454)
+    private val DISABLED = TextColor.color(0x505050)
+    private val BUTTON_TINT = TextColor.color(0xDADADA)
     private val BUTTON_TEXT = TextColor.color(0xF3F0EA)
 
     fun render(model: DialogModel): Component {
@@ -103,7 +104,20 @@ object CardDialog {
             }
         // Minecraft paints the body line by line. Anchor the whole background of each
         // control row before its text, so later lines cannot erase the lower pixels.
-        if (contentBottom < footerTop) {
+        val statusTop =
+            if (cards.isEmpty()) {
+                val padding = (footerTop - CardGrid.CONTENT_TOP - CardGrid.ROW_HEIGHT) / 2
+                // Keep the entire status on one tall tile so later lines cannot cover its text.
+                for (top in listOf(CardGrid.CONTENT_TOP, footerTop - padding)) {
+                    canvas.tile(
+                        Rect(3, top, FRAME_WIDTH - 6, padding),
+                        DialogArt.FILL,
+                        DialogArt.FILL_EDGE,
+                    )
+                }
+                CardGrid.CONTENT_TOP + padding
+            } else CardGrid.CONTENT_TOP
+        if (cards.isNotEmpty() && contentBottom < footerTop) {
             canvas.tile(
                 Rect(3, contentBottom, FRAME_WIDTH - 6, footerTop - contentBottom),
                 DialogArt.STATUS_FILL,
@@ -113,7 +127,7 @@ object CardDialog {
         canvas.contentBackground(cards.map { it.first })
         if (model.status != null || cards.isEmpty()) {
             canvas.tile(
-                Rect(3, CardGrid.CONTENT_TOP, FRAME_WIDTH - 6, CardGrid.ROW_HEIGHT),
+                Rect(3, statusTop, FRAME_WIDTH - 6, CardGrid.ROW_HEIGHT),
                 DialogArt.STATUS_FILL,
                 DialogArt.STATUS_EDGE,
             )
@@ -125,7 +139,7 @@ object CardDialog {
                 DialogArt.FOOTER_EDGE,
             )
         }
-        model.status?.let { canvas.status(it, CardGrid.CONTENT_TOP) }
+        model.status?.let { canvas.status(it, statusTop) }
         cards.forEach { (rect, card) -> canvas.card(rect, card) }
 
         if (showPager) {
@@ -188,9 +202,9 @@ object CardDialog {
                 } else {
                     val square =
                         if (tab.selected) DialogArt.TAB_SQUARE_SELECTED else DialogArt.TAB_SQUARE
-                    art(square, rect.centredX(28), rect.y + 2)
-                    art(DialogArt.navigationIcon(icon), rect.centredX(20), rect.y + 6)
-                    rect.inset(4, 33, 4, 3)
+                    art(square, rect.centredX(28), rect.y + 5)
+                    art(DialogArt.navigationIcon(icon), rect.centredX(20), rect.y + 9)
+                    rect.inset(4, 36, 4, 0)
                 }
             val color = if (tab.selected) INK else MUTED
             label(tab.label, textBounds, DialogFont.LABEL, color, bold = tab.selected)
@@ -260,7 +274,7 @@ object CardDialog {
                 DialogFont.LABEL.fit(card.title, rect.width, true).runs.sumOf { it.advance } <=
                     titleRight - left
         val title = Rect(left, rect.y + 3, titleRight - left, 13)
-        val detail = Rect(left, rect.y + 17, right - left, 13)
+        val detail = Rect(left, rect.y + if (ticket == null) 17 else 16, right - left, 13)
         label(
             card.title,
             title,
@@ -295,7 +309,13 @@ object CardDialog {
     private fun DialogCanvas.status(status: DialogStatus, y: Int) {
         val retry = status.retry
         val textHeight = if (retry == null) CardGrid.ROW_HEIGHT else 18
-        label(status.message, Rect(12, y, WIDTH - 24, textHeight), DialogFont.HINT, INK)
+        // Vanilla ellipsis ignores the vertical offset of the menu font.
+        label(
+            status.message.replace("…", "..."),
+            Rect(12, y, WIDTH - 24, textHeight),
+            DialogFont.HINT,
+            INK,
+        )
         retry?.let { control(it, WIDTH / 2 - 48, y + 18) }
     }
 
@@ -327,7 +347,7 @@ object CardDialog {
     ) {
         val rect = controlFace(x, y, rowHeight)
         val enabled = control.action != null
-        if (enabled) art(DialogArt.CONTROL, x, rect.y)
+        if (enabled) art(DialogArt.CONTROL, x, rect.y, BUTTON_TINT)
         label(
             control.label,
             rect.inset(6, 0, 6, 0),
