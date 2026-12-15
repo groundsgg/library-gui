@@ -43,10 +43,14 @@ class GameGridTest {
             if (child == net.kyori.adventure.text.Component.newline()) line++
             if (child.clickEvent() == action) {
                 val tip = child.hoverEvent()?.value() as net.kyori.adventure.text.Component
-                val marker = tip.children().last() as net.kyori.adventure.text.TextComponent
+                val marker = tip.children().first() as net.kyori.adventure.text.TextComponent
                 assertEquals("grounds:menu/outline", marker.font().toString())
-                assertEquals("", marker.content())
-                assertEquals((6 shl 15) or (9 shl 9) or (24 shl 3) or 2, marker.color()?.value())
+                assertEquals("\uE000\uE001\uE002\uE003\uE004\uE005\uE006\uE007", marker.content())
+                assertEquals(
+                    (DialogFont.HINT.fit("New game", 511, false).runs.sumOf { it.advance } shl
+                        15) or (9 shl 9) or (24 shl 3) or 2,
+                    marker.color()?.value(),
+                )
                 lines.add(line)
             }
         }
@@ -56,6 +60,34 @@ class GameGridTest {
                 it.color() == net.kyori.adventure.text.format.TextColor.color(0xbfff45)
             }
         )
+    }
+
+    @Test
+    fun `only overview artwork gets an outline and buttons match selector hits`() {
+        val button = ClickEvent.runCommand("/button")
+        val choose = ClickEvent.runCommand("/choose")
+        val card = GameCard("bedwars", "BedWars", "Squads", choose, hover = "Defend your bed")
+        val model =
+            GameDialogModel(
+                "Games",
+                listOf(DialogTab("All", false, button)),
+                listOf(card),
+                controls = listOf(DialogControl("Back", button)),
+            )
+        for (detail in listOf(null, card)) {
+            val children = GameDialog.render(model.copy(detail = detail)).children()
+            val buttons = children.filter { it.clickEvent() == button }
+            assertTrue(buttons.isNotEmpty() && buttons.all { it.hoverEvent() == null })
+            val cards = children.filter { it.clickEvent() == choose }
+            assertTrue(cards.isNotEmpty())
+            for (hit in cards) {
+                val tooltip = hit.hoverEvent()?.value() as net.kyori.adventure.text.Component
+                assertEquals(
+                    detail == null,
+                    tooltip.children().any { it.font()?.toString() == "grounds:menu/outline" },
+                )
+            }
+        }
     }
 
     @Test

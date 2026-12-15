@@ -33,7 +33,7 @@ object GameDialog {
             grid.cards.lastOrNull()?.let { it.y + it.height + offset + 9 } ?: (statusTop + 36)
         val pager = if (grid.pageCount > 1 && model.pagination != null) 27 else 0
         val height = footer + pager + (if (model.controls.isEmpty()) 0 else 27) + 9
-        val canvas = DialogCanvas(height, compassOutline = true)
+        val canvas = DialogCanvas(height)
         with(canvas) {
             // Paint every strip from the same line so no later strip can erase a tall panorama.
             for (row in 0 until (height - 45) / 9) {
@@ -68,11 +68,7 @@ object GameDialog {
                     tab.selected,
                     false,
                 )
-                hit(
-                    Rect(x, tabsTop, 94, 36),
-                    tab.action.takeUnless { tab.selected },
-                    Component.text(tab.label),
-                )
+                hit(Rect(x, tabsTop, 94, 36), tab.action.takeUnless { tab.selected })
             }
             model.status?.let {
                 label(it, Rect(7, statusTop, 370, 18), DialogFont.HINT, muted, centered = false)
@@ -92,19 +88,23 @@ object GameDialog {
                 val rect = Rect(bounds.x, bounds.y + offset, bounds.width, bounds.height)
                 if (header == null) picture(card, rect, false)
                 else choice(card, rect, model.kits, header.id)
+                val hint =
+                    card.hover
+                        ?: listOfNotNull(card.detail, card.play)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
                 val tip =
-                    Component.text(card.title, gold)
-                        .append(
-                            (card.hover
-                                    ?: listOfNotNull(card.detail, card.play)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · "))
-                                .takeIf { it.isNotBlank() }
-                                ?.let {
-                                    Component.newline()
-                                        .append(Component.text(it, TextColor.color(0xffffff)))
-                                } ?: Component.empty()
-                        )
+                    Component.text()
+                        .also { builder ->
+                            if (header == null)
+                                builder.append(outline(rect, height, card.title, hint))
+                            builder.append(Component.text(card.title, gold))
+                            if (hint.isNotBlank())
+                                builder
+                                    .append(Component.newline())
+                                    .append(Component.text(hint, TextColor.color(0xffffff)))
+                        }
+                        .build()
                 hit(rect, card.action, tip)
             }
             with(CardDialog) {
@@ -121,6 +121,35 @@ object GameDialog {
         return canvas.render()
     }
 
+    /**
+     * Only the illustrated cards use the outline shader. Keep its markers at the tooltip origin.
+     */
+    private fun outline(rect: Rect, height: Int, title: String, hint: String): Component {
+        val shape =
+            when {
+                rect.width == 372 -> 2
+                rect.height == 117 -> if (rect.x == 6) 0 else 1
+                else -> if (rect.x == 6) 3 else 4
+            }
+        // RGB encodes tooltip width (9 bits), card row (6), body rows (6) and shape (3).
+        val width =
+            listOf(title, hint).maxOf {
+                DialogFont.HINT.fit(it, 511, false).runs.sumOf { run -> run.advance }
+            }
+        require(height / 9 < 64)
+        val payload = (width shl 15) or ((rect.y / 9) shl 9) or ((height / 9) shl 3) or shape
+        // Eight 2px glyphs. Cancel their advance so the tooltip text stays flush left.
+        return Component.text("\uE000\uE001\uE002\uE003\uE004\uE005\uE006\uE007")
+            .font(net.kyori.adventure.key.Key.key("grounds", "menu/outline"))
+            .color(TextColor.color(payload))
+            .shadowColor(net.kyori.adventure.text.format.ShadowColor.none())
+            .decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false)
+            .append(
+                Component.text("\uF804")
+                    .font(net.kyori.adventure.key.Key.key("grounds", "menu/space"))
+            )
+    }
+
     private fun DialogCanvas.picture(card: GameCard, rect: Rect, header: Boolean) {
         val mode = if (card.id == "duels" || card.id == "queue/duel") "duel" else card.id
         val code = 0xE000 + 16 * modes.indexOf(mode).coerceAtLeast(0)
@@ -135,6 +164,12 @@ object GameDialog {
             card.badge?.let {
                 val purple = mode == "duel"
                 compass(if (purple) 0xE082 else 0xE081, rect.x, rect.y + 9, 122)
+                compass(
+                    if (purple) 0xE091 else 0xE090,
+                    rect.x + 2,
+                    rect.y + 9,
+                    if (purple) 13 else 15,
+                )
                 label(
                     it,
                     Rect(rect.x + 18, rect.y + 9, 101, 15),
@@ -210,24 +245,27 @@ object GameDialog {
 
     private fun DialogCanvas.choice(card: GameCard, rect: Rect, kits: Boolean, mode: String) {
         tile(rect, DialogArt.CARD, DialogArt.CARD_EDGE)
-        val icon =
+        // Bitmap advance uses the rightmost opaque column of each 16px Vanilla texture.
+        val (code, widthPx) =
             when {
-                !kits && mode == "bedwars" -> 0
-                !kits -> 1
+                !kits && mode == "bedwars" -> 0xE0A0 to 16
+                !kits -> 0xE0A1 to 16
                 else ->
                     when (card.id.lowercase().substringAfterLast(':')) {
-                        "uhc",
-                        "mace" -> 2
+                        "vanilla" -> 0xE0A9 to 16
+                        "uhc" -> 0xE0A2 to 14
                         "pot",
-                        "potion" -> 3
-                        "axe",
-                        "netherite" -> 4
-                        "smp" -> 5
-                        "bow" -> 6
-                        else -> 1
+                        "potion" -> 0xE0A3 to 13
+                        "axe" -> 0xE0A4 to 14
+                        "smp" -> 0xE0A5 to 15
+                        "bow" -> 0xE0A6 to 16
+                        "mace" -> 0xE0A7 to 16
+                        "netherite" -> 0xE0A8 to 16
+                        else -> 0xE0A1 to 16
                     }
             }
-        compass(0xE0A0 + icon, rect.x + 4, rect.y + 9, 18)
+        if (code == 0xE0A3) compass(0xE0AA, rect.x + 5, rect.y + 9, 12, TextColor.color(0xe83e63))
+        compass(code, rect.x + 5, rect.y + 9, widthPx)
         val width = rect.width - 29 - if (!kits && card.play != null) 104 else 0
         label(
             card.title,

@@ -91,7 +91,7 @@ internal enum class DialogArt(
     }
 }
 
-internal class DialogCanvas(height: Int, val compassOutline: Boolean = false) {
+internal class DialogCanvas(height: Int) {
     private data class Draw(val x: Int, val advance: Int, val component: Component)
 
     private data class Hit(val rect: Rect, val action: ClickEvent<*>, val hover: Component?)
@@ -110,12 +110,12 @@ internal class DialogCanvas(height: Int, val compassOutline: Boolean = false) {
             Draw(x, sprite.width + 1, sprite.component(dy, color))
     }
 
-    fun compass(code: Int, x: Int, y: Int, width: Int) {
+    fun compass(code: Int, x: Int, y: Int, width: Int, tint: TextColor = NamedTextColor.WHITE) {
         require(y % CardGrid.LINE_HEIGHT == 0)
         val component =
             Component.text(code.toChar())
                 .font(Key.key("grounds", "menu/compass"))
-                .color(NamedTextColor.WHITE)
+                .color(tint)
                 .shadowColor(ShadowColor.none())
         lines[y / CardGrid.LINE_HEIGHT].art += Draw(x, width + 1, component)
     }
@@ -181,34 +181,7 @@ internal class DialogCanvas(height: Int, val compassOutline: Boolean = false) {
     fun hit(rect: Rect, action: ClickEvent<*>?, hover: Component? = null) {
         if (action == null) return
         check(rect.y % CardGrid.LINE_HEIGHT == 0 && rect.height % CardGrid.LINE_HEIGHT == 0)
-        val tip =
-            if (compassOutline) {
-                val shape =
-                    when (rect.width to rect.height) {
-                        94 to 36 -> 0
-                        183 to 117 -> 1
-                        372 to 117 -> 2
-                        183 to 54 -> 3
-                        372 to 36 -> 4
-                        183 to 36 -> 5
-                        120 to 36 -> 6
-                        96 to 18,
-                        96 to 27 -> 7
-                        else -> error("Unknown compass outline size $rect")
-                    }
-                // The four edge glyphs are drawn only while Vanilla renders this hit's tooltip.
-                // RGB stores x (9 bits), row (6), body lines (6) and shape (3).
-                require(lines.size < 64)
-                val payload = (rect.x shl 15) or ((rect.y / 9) shl 9) or (lines.size shl 3) or shape
-                val outline =
-                    Component.text("")
-                        .font(Key.key("grounds", "menu/outline"))
-                        .color(TextColor.color(payload))
-                        .shadowColor(ShadowColor.none())
-                        .decoration(TextDecoration.BOLD, false)
-                (hover ?: Component.empty()).append(outline)
-            } else hover
-        val hit = Hit(rect, action, tip)
+        val hit = Hit(rect, action, hover)
         for (row in rect.y / CardGrid.LINE_HEIGHT until rect.bottom / CardGrid.LINE_HEIGHT) {
             lines[row].hits += hit
         }
