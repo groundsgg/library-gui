@@ -3,7 +3,6 @@ package gg.grounds.gui.dialog
 import gg.grounds.gui.layout.Rect
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
-import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
 
 /**
@@ -38,6 +37,8 @@ data class DialogCard(
 enum class DialogIcon {
     GENERAL,
     REGION,
+    LOBBY,
+    GLOBE,
 }
 
 data class DialogStatus(val message: String, val retry: DialogControl? = null)
@@ -54,8 +55,7 @@ object CardDialog {
     private const val LINE = CardGrid.LINE_HEIGHT
     private val INK = TextColor.color(0x101010)
     private val MUTED = TextColor.color(0x333333)
-    private val DISABLED = TextColor.color(0xDDDDDD)
-    private val DIMMED_ART = TextColor.color(0x808080)
+    private val DISABLED = TextColor.color(0x545454)
 
     fun render(model: DialogModel): Component {
         require(model.tabs.size <= 2) { "Card dialogs support up to two tabs" }
@@ -212,7 +212,7 @@ object CardDialog {
     private fun DialogCanvas.control(control: DialogControl, x: Int, y: Int) {
         val rect = Rect(x, y, 96, 18)
         val enabled = control.action != null
-        art(DialogArt.CONTROL, x, y, if (enabled) NamedTextColor.WHITE else DIMMED_ART)
+        if (enabled) art(DialogArt.CONTROL, x, y)
         label(
             control.label,
             rect.inset(6, 0, 6, 0),

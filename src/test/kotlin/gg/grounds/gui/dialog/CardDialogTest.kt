@@ -124,6 +124,30 @@ class CardDialogTest {
         assertClear(empty, CardGrid.CONTENT_TOP, 63)
     }
 
+    @Test
+    fun `selector tabs use dedicated icons and inactive directions have no button face`() {
+        val model =
+            DialogModel(
+                "Lobby-Auswahl",
+                listOf(
+                    DialogTab("Lobbys", true, icon = DialogIcon.LOBBY),
+                    DialogTab("Regionen", false, action("regions"), DialogIcon.GLOBE),
+                ),
+                List(9) { DialogCard("Lobby", "12 Spieler") },
+                pagination = DialogPagination("1 / 2", control("previous"), control("next")),
+            )
+        for (page in 0..1) {
+            val nodes = parts(CardDialog.render(model.copy(pageIndex = page)))
+            assertEquals(
+                listOf(0xe006, 0xe016),
+                nodes
+                    .filter { it.font()?.value() == "menu/selector" }
+                    .map { it.content().single().code },
+            )
+            assertEquals(1, nodes.count { it.content() == "\uf2b0" })
+        }
+    }
+
     private fun assertClear(body: Component, top: Int, height: Int) {
         var y = 0
         for (part in parts(body)) {

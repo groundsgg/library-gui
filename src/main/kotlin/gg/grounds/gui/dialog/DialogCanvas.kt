@@ -10,6 +10,7 @@ import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
 
 private val ART_FONT = Key.key("grounds", "menu/art")
+private val SELECTOR_FONT = Key.key("grounds", "menu/selector")
 private val CURRENT_ART_FONT = Key.key("grounds", "menu/current_art")
 
 /** The Settings pack's existing glyphs, with offsets selected by a 0..8 pixel glyph variant. */
@@ -47,6 +48,8 @@ internal enum class DialogArt(
     TAB_SQUARE_SELECTED(0xF690, 28, 28),
     CONTROL(0xF2B0, 96, 18),
     CHECK(0xE200, 6, 7, CURRENT_ART_FONT),
+    CLOCK(0xE000, 20, 20, SELECTOR_FONT),
+    GLOBE(0xE010, 20, 20, SELECTOR_FONT),
     NAV_GENERAL(0xE160, 20, 20, CURRENT_ART_FONT),
     NAV_REGION(0xE170, 20, 20, CURRENT_ART_FONT),
     CARD_GENERAL(0xE000, 24, 24, CURRENT_ART_FONT),
@@ -58,12 +61,16 @@ internal enum class DialogArt(
     companion object {
         fun navigationIcon(icon: DialogIcon): DialogArt =
             when (icon) {
+                DialogIcon.LOBBY -> CLOCK
+                DialogIcon.GLOBE -> GLOBE
                 DialogIcon.GENERAL -> NAV_GENERAL
                 DialogIcon.REGION -> NAV_REGION
             }
 
         fun cardIcon(icon: DialogIcon): DialogArt =
             when (icon) {
+                DialogIcon.LOBBY -> CLOCK
+                DialogIcon.GLOBE -> GLOBE
                 DialogIcon.GENERAL -> CARD_GENERAL
                 DialogIcon.REGION -> CARD_REGION
             }
