@@ -95,6 +95,49 @@ class CardDialogTest {
         assertEquals(null, clickAt(body, 6, 180))
     }
 
+    @Test
+    fun `later background rows cannot cover pager retry or done labels`() {
+        val pages = List(17) { DialogCard("Lobby $it", "24 Spieler") }
+        val model =
+            DialogModel(
+                "Lobby-Auswahl",
+                listOf(
+                    DialogTab("Lobbys", true, icon = DialogIcon.GENERAL),
+                    DialogTab("Regionen", false, action("regions"), DialogIcon.REGION),
+                ),
+                pages,
+                pagination = DialogPagination("Seite", control("Zurück"), control("Weiter")),
+                done = control("Fertig"),
+            )
+        for (page in 0..2) {
+            val body = CardDialog.render(model.copy(pageIndex = page))
+            val footer =
+                CardGrid.CONTENT_TOP + CardGrid.layout(pages.size, page).rows * CardGrid.ROW_HEIGHT
+            assertClear(body, footer, 54)
+            assertEquals(0x101010, parts(body).first { it.content() == "Lobbys" }.color()?.value())
+            assertEquals(action("regions"), clickAt(body, 250, 85))
+        }
+        val empty =
+            CardDialog.render(
+                model.copy(cards = emptyList(), status = DialogStatus("Leer", control("Erneut")))
+            )
+        assertClear(empty, CardGrid.CONTENT_TOP, 63)
+    }
+
+    private fun assertClear(body: Component, top: Int, height: Int) {
+        var y = 0
+        for (part in parts(body)) {
+            if (part.content() == "\n") y += 9
+            if (y in top until top + height && y !in listOf(top, top + height - 27)) {
+                assertFalse(
+                    part.font()?.value() == "menu/art" &&
+                        part.content().first().code in setOf(0xe5a0, 0xe7f0),
+                    "Background overpaint at $y",
+                )
+            }
+        }
+    }
+
     private fun clickAt(body: Component, x: Int, y: Int): ClickEvent<*>? {
         var line = 0
         var cursor = 0

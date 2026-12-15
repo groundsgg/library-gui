@@ -53,9 +53,9 @@ object CardDialog {
     private const val FRAME_WIDTH = WIDTH - 1
     private const val LINE = CardGrid.LINE_HEIGHT
     private val INK = TextColor.color(0x101010)
-    private val MUTED = TextColor.color(0x404040)
-    private val DISABLED = TextColor.color(0x666666)
-    private val DIMMED_ART = TextColor.color(0xB0B0B0)
+    private val MUTED = TextColor.color(0x333333)
+    private val DISABLED = TextColor.color(0xDDDDDD)
+    private val DIMMED_ART = TextColor.color(0x808080)
 
     fun render(model: DialogModel): Component {
         require(model.tabs.size <= 2) { "Card dialogs support up to two tabs" }
@@ -78,11 +78,28 @@ object CardDialog {
                 Rect(card.x, card.y + statusHeight, card.width, card.height) to
                     model.cards[card.index]
             }
-        canvas.contentBackground(height - LINE, cards.map { it.first })
+        // Minecraft paints the body line by line. Anchor the whole background of each
+        // control row before its text, so later lines cannot erase the lower pixels.
+        val footerTop = contentTop + maxOf(grid.rows, 1) * CardGrid.ROW_HEIGHT
+        canvas.contentBackground(cards.map { it.first })
+        if (model.status != null || cards.isEmpty()) {
+            canvas.tile(
+                Rect(3, CardGrid.CONTENT_TOP, FRAME_WIDTH - 6, CardGrid.ROW_HEIGHT),
+                DialogArt.STATUS_FILL,
+                DialogArt.STATUS_EDGE,
+            )
+        }
+        if (footerTop < height - LINE) {
+            canvas.tile(
+                Rect(3, footerTop, FRAME_WIDTH - 6, height - LINE - footerTop),
+                DialogArt.FOOTER_FILL,
+                DialogArt.FOOTER_EDGE,
+            )
+        }
         model.status?.let { canvas.status(it, CardGrid.CONTENT_TOP) }
         cards.forEach { (rect, card) -> canvas.card(rect, card) }
 
-        var footer = contentTop + maxOf(grid.rows, 1) * CardGrid.ROW_HEIGHT
+        var footer = footerTop
         if (showPager) {
             canvas.pagination(footer, grid, requireNotNull(model.pagination))
             footer += CardGrid.CONTROL_ROW_HEIGHT
@@ -114,9 +131,10 @@ object CardDialog {
         art(DialogArt.BOTTOM_RIGHT, FRAME_WIDTH - 9, height - LINE)
     }
 
-    private fun DialogCanvas.contentBackground(bottom: Int, cards: List<Rect>) {
+    private fun DialogCanvas.contentBackground(cards: List<Rect>) {
+        if (cards.isEmpty()) return
         // Leave the card pixels to their taller tiles. A later body line must not overpaint them.
-        for (y in CardGrid.CONTENT_TOP until bottom step LINE) {
+        for (y in cards.first().y until cards.last().bottom step LINE) {
             var left = 3
             for (card in cards.filter { y in it.y until it.bottom }) {
                 tile(Rect(left, y, card.x - left, LINE), DialogArt.FILL, DialogArt.FILL_EDGE)
@@ -128,12 +146,13 @@ object CardDialog {
 
     private fun DialogCanvas.tabs(tabs: List<DialogTab>) {
         if (tabs.isEmpty()) return
-        val start = (WIDTH - (tabs.size * 144 + (tabs.size - 1) * 9)) / 2
+        val width = if (tabs.all { it.icon != null }) 108 else 144
+        val start = (WIDTH - (tabs.size * width + (tabs.size - 1) * 10)) / 2
         for ((index, tab) in tabs.withIndex()) {
-            val x = start + index * 153
+            val x = start + index * (width + 10)
             val action = tab.action.takeUnless { tab.selected }
             val icon = tab.icon
-            val rect = Rect(x, if (icon == null) 54 else 45, 144, if (icon == null) 18 else 36)
+            val rect = Rect(x, if (icon == null) 63 else 45, width, if (icon == null) 18 else 54)
             val textBounds =
                 if (icon == null) {
                     val sprite = if (tab.selected) DialogArt.TAB_SELECTED else DialogArt.TAB
@@ -142,11 +161,11 @@ object CardDialog {
                 } else {
                     val square =
                         if (tab.selected) DialogArt.TAB_SQUARE_SELECTED else DialogArt.TAB_SQUARE
-                    art(square, x + 7, rect.y + 4)
-                    art(DialogArt.navigationIcon(icon), x + 11, rect.y + 8)
-                    rect.inset(42, 0, 6, 0)
+                    art(square, rect.centredX(28), rect.y + 2)
+                    art(DialogArt.navigationIcon(icon), rect.centredX(20), rect.y + 6)
+                    rect.inset(4, 33, 4, 3)
                 }
-            val color = if (icon == null) INK else NamedTextColor.WHITE
+            val color = if (tab.selected) INK else MUTED
             label(tab.label, textBounds, DialogFont.LABEL, color, bold = tab.selected)
             hit(rect, action)
         }
@@ -165,7 +184,7 @@ object CardDialog {
         val detail = Rect(left, rect.y + 17, right - left, 13)
         label(card.title, title, DialogFont.LABEL, INK, bold = true, centered = false)
         label(card.detail, detail, DialogFont.HINT, MUTED, centered = false)
-        if (card.selected) art(DialogArt.CHECK, rect.right - 15, rect.y + 12, INK)
+        if (card.selected) art(DialogArt.CHECK, rect.right - 15, rect.y + 12)
         else hit(rect, card.action)
     }
 
