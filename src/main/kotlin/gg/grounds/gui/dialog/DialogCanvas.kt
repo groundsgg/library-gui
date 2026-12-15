@@ -1,0 +1,187 @@
+package gg.grounds.gui.dialog
+
+import gg.grounds.gui.layout.Rect
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.ShadowColor
+import net.kyori.adventure.text.format.TextColor
+import net.kyori.adventure.text.format.TextDecoration
+
+private val ART_FONT = Key.key("grounds", "menu/art")
+private val CURRENT_ART_FONT = Key.key("grounds", "menu/current_art")
+
+/** The Settings pack's existing glyphs, with offsets selected by a 0..8 pixel glyph variant. */
+internal enum class DialogArt(
+    private val code: Int,
+    val width: Int,
+    val height: Int,
+    private val font: Key = ART_FONT,
+) {
+    HEADER(0xF1E0, 9, 27),
+    HEADER_EDGE(0xF1F0, 1, 27),
+    TOP(0xF220, 9, 9),
+    TOP_EDGE(0xF230, 1, 9),
+    TOP_LEFT(0xF240, 9, 9),
+    TOP_RIGHT(0xF250, 9, 9),
+    BOTTOM(0xE960, 9, 9),
+    BOTTOM_EDGE(0xF160, 1, 9),
+    BOTTOM_LEFT(0xEA00, 9, 9),
+    BOTTOM_RIGHT(0xEA10, 9, 9),
+    LEFT(0xE970, 3, 9),
+    RIGHT(0xE980, 3, 9),
+    NAVIGATION(0xF170, 9, 72),
+    NAVIGATION_EDGE(0xF180, 1, 72),
+    FILL(0xE5A0, 9, 9),
+    FILL_EDGE(0xE7F0, 1, 9),
+    CARD(0xF300, 9, 36),
+    CARD_EDGE(0xF310, 1, 36),
+    TAB(0xE8C0, 144, 18),
+    TAB_SELECTED(0xE8D0, 144, 18),
+    TAB_SQUARE(0xF680, 28, 28),
+    TAB_SQUARE_SELECTED(0xF690, 28, 28),
+    CONTROL(0xF2B0, 96, 18),
+    CHECK(0xE890, 6, 7),
+    NAV_GENERAL(0xE160, 20, 20, CURRENT_ART_FONT),
+    NAV_REGION(0xE170, 20, 20, CURRENT_ART_FONT),
+    CARD_GENERAL(0xE000, 24, 24, CURRENT_ART_FONT),
+    CARD_REGION(0xE010, 24, 24, CURRENT_ART_FONT);
+
+    fun component(dy: Int, color: TextColor): Component =
+        Component.text((code + dy).toChar()).font(font).color(color).shadowColor(ShadowColor.none())
+
+    companion object {
+        fun navigationIcon(icon: DialogIcon): DialogArt =
+            when (icon) {
+                DialogIcon.GENERAL -> NAV_GENERAL
+                DialogIcon.REGION -> NAV_REGION
+            }
+
+        fun cardIcon(icon: DialogIcon): DialogArt =
+            when (icon) {
+                DialogIcon.GENERAL -> CARD_GENERAL
+                DialogIcon.REGION -> CARD_REGION
+            }
+    }
+}
+
+internal class DialogCanvas(height: Int) {
+    private data class Draw(val x: Int, val advance: Int, val component: Component)
+
+    private data class Hit(val rect: Rect, val action: ClickEvent<*>)
+
+    private class Line {
+        val art = mutableListOf<Draw>()
+        val labels = mutableListOf<Draw>()
+        val hits = mutableListOf<Hit>()
+    }
+
+    private val lines = List(height / CardGrid.LINE_HEIGHT) { Line() }
+
+    fun art(sprite: DialogArt, x: Int, y: Int, color: TextColor = NamedTextColor.WHITE) {
+        val dy = y % CardGrid.LINE_HEIGHT
+        lines[y / CardGrid.LINE_HEIGHT].art +=
+            Draw(x, sprite.width + 1, sprite.component(dy, color))
+    }
+
+    fun tile(rect: Rect, tile: DialogArt, edge: DialogArt) {
+        for (y in rect.y until rect.bottom step tile.height) {
+            var x = rect.x
+            while (x + tile.width <= rect.right) {
+                art(tile, x, y)
+                x += tile.width
+            }
+            while (x < rect.right) {
+                art(edge, x, y)
+                x++
+            }
+        }
+    }
+
+    fun label(
+        value: String,
+        rect: Rect,
+        font: DialogFont,
+        color: TextColor = NamedTextColor.WHITE,
+        bold: Boolean = false,
+        centered: Boolean = true,
+    ) {
+        val text = font.fit(value, rect.width, bold)
+        if (text.runs.isEmpty()) return
+        val x = if (centered) rect.centredX(text.ink.width) - text.ink.x else rect.x - text.ink.x
+        val y = rect.y + (rect.height - text.ink.height) / 2 - text.ink.y
+        val dy = y % CardGrid.LINE_HEIGHT
+        var cursor = x
+        for ((content, vanilla, advance) in text.runs) {
+            val run =
+                Component.text(content)
+                    .font(font.key(dy, vanilla))
+                    .color(color)
+                    .shadowColor(ShadowColor.none())
+                    .decoration(TextDecoration.BOLD, bold)
+            lines[y / CardGrid.LINE_HEIGHT].labels += Draw(cursor, advance, run)
+            cursor += advance
+        }
+    }
+
+    fun hit(rect: Rect, action: ClickEvent<*>?) {
+        if (action == null) return
+        check(rect.y % CardGrid.LINE_HEIGHT == 0 && rect.height % CardGrid.LINE_HEIGHT == 0)
+        val hit = Hit(rect, action)
+        for (row in rect.y / CardGrid.LINE_HEIGHT until rect.bottom / CardGrid.LINE_HEIGHT) {
+            lines[row].hits += hit
+        }
+    }
+
+    fun render(): Component {
+        val body = Component.text()
+        for ((index, line) in lines.withIndex()) {
+            if (index > 0) body.append(Component.newline())
+            var cursor = 0
+
+            // Minecraft tests each line's invisible 9px bitmap strips from left to right.
+            // Art and labels carry no events, so the pixels they paint cannot claim another hit.
+            for ((rect, action) in line.hits.sortedBy { it.rect.x }) {
+                check(rect.x >= cursor) { "Dialog hit areas must not overlap" }
+                body.move(rect.x - cursor)
+                for (bit in 0..8) {
+                    if (rect.width and (1 shl bit) == 0) continue
+                    body.append(
+                        Component.text((0xE070 + bit * 16).toChar())
+                            .font(ART_FONT)
+                            .color(NamedTextColor.WHITE)
+                            .shadowColor(ShadowColor.none())
+                            .clickEvent(action)
+                    )
+                    body.move(-1)
+                }
+                cursor = rect.right
+            }
+
+            // Reset the cursor and give every painted line the same net advance for centering.
+            body.move(CardGrid.WIDTH - cursor)
+            body.move(-CardGrid.WIDTH)
+            cursor = 0
+            for ((x, advance, component) in line.art + line.labels) {
+                body.move(x - cursor)
+                body.append(component)
+                cursor = x + advance
+            }
+            body.move(CardGrid.WIDTH - cursor)
+        }
+        return body.build()
+    }
+
+    private fun net.kyori.adventure.text.TextComponent.Builder.move(pixels: Int) {
+        if (pixels == 0) return
+        val distance = kotlin.math.abs(pixels)
+        val start = if (pixels < 0) 0xF800 else 0xF820
+        val spaces = buildString {
+            for (bit in 0..8) {
+                if (distance and (1 shl bit) != 0) append((start + bit).toChar())
+            }
+        }
+        append(Component.text(spaces).font(Key.key("grounds", "menu/space")))
+    }
+}

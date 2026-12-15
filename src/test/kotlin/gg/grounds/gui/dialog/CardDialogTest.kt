@@ -1,0 +1,136 @@
+package gg.grounds.gui.dialog
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.TextComponent
+import net.kyori.adventure.text.event.ClickEvent
+
+class CardDialogTest {
+    @Test
+    fun `only the current page and enabled controls carry actions`() {
+        val cards = (1..9).map { DialogCard("Lobby $it", "–", it == 2, action("lobby$it")) }
+        val model =
+            DialogModel(
+                "Sélectionner un salon",
+                listOf(
+                    DialogTab("Salons", true, action("activeTab")),
+                    DialogTab("Régions", false, action("regions")),
+                ),
+                cards,
+                pagination = DialogPagination("1 / 2", control("previous"), control("next")),
+                done = control("done"),
+            )
+
+        val firstPage = CardDialog.render(model)
+        assertEquals(
+            (listOf(1) + (3..8)).map { action("lobby$it") }.toSet() +
+                setOf(action("regions"), action("next"), action("done")),
+            events(firstPage),
+        )
+        assertTrue(texts(firstPage).any { it == "–" })
+
+        val lastPage = CardDialog.render(model.copy(pageIndex = 99))
+        assertEquals(
+            setOf(action("lobby9"), action("regions"), action("previous"), action("done")),
+            events(lastPage),
+        )
+        assertTrue(texts(lastPage).any { it == "Lobby 9" })
+        assertFalse(texts(lastPage).any { it == "Lobby 8" })
+    }
+
+    @Test
+    fun `empty error state exposes refresh and done`() {
+        val model =
+            DialogModel(
+                "Lobby-Auswahl",
+                emptyList(),
+                emptyList(),
+                status = DialogStatus("Versuche es erneut.", control("retry")),
+                pagination = DialogPagination("1 / 1", control("previous"), control("next")),
+                done = control("done"),
+            )
+
+        val body = CardDialog.render(model)
+        assertTrue(texts(body).any { it == "Versuche es erneut." })
+        assertEquals(setOf(action("retry"), action("done")), events(body))
+    }
+
+    @Test
+    fun `long accented labels fit without extending the hit area`() {
+        val longLabel = "Régions d’hébergement disponibles ".repeat(20)
+        val short = DialogCard("Lobby", "Du bist hier", action = action("join"))
+        val model = DialogModel("Lobby-Auswahl", emptyList(), listOf(short), done = control("done"))
+        val regular = CardDialog.render(model)
+        val long =
+            CardDialog.render(
+                model.copy(title = longLabel, cards = listOf(short.copy(title = longLabel)))
+            )
+
+        val labels = texts(long)
+        assertFalse(labels.any { it == longLabel })
+        assertTrue(labels.any { it.startsWith("Régions") })
+        assertTrue(labels.any { it == "…" })
+        assertEquals(hitStrips(regular), hitStrips(long))
+    }
+
+    @Test
+    fun `click strips cover only each card's own rows and columns`() {
+        val (left, right, last) =
+            listOf("left", "right", "last").map { DialogCard(it, "", action = action(it)) }
+        val model = DialogModel("Lobby-Auswahl", emptyList(), listOf(left, right, last))
+        val body = CardDialog.render(model)
+
+        assertEquals(action("left"), clickAt(body, 6, 108))
+        assertEquals(action("left"), clickAt(body, 188, 143))
+        assertEquals(null, clickAt(body, 189, 108))
+        assertEquals(null, clickAt(body, 194, 143))
+        assertEquals(action("right"), clickAt(body, 195, 108))
+        assertEquals(action("right"), clickAt(body, 377, 143))
+        assertEquals(null, clickAt(body, 378, 108))
+        assertEquals(action("last"), clickAt(body, 6, 144))
+        assertEquals(null, clickAt(body, 195, 144))
+        assertEquals(null, clickAt(body, 6, 180))
+    }
+
+    private fun clickAt(body: Component, x: Int, y: Int): ClickEvent<*>? {
+        var line = 0
+        var cursor = 0
+        val targetLine = y / 9
+        for (part in parts(body)) {
+            if (part.content() == "\n") {
+                if (line++ == targetLine) return null
+                continue
+            }
+            if (line != targetLine) continue
+            if (part.font()?.value() == "menu/space") {
+                for (glyph in part.content()) {
+                    cursor +=
+                        if (glyph.code < 0xF820) -(1 shl (glyph.code - 0xF800))
+                        else 1 shl (glyph.code - 0xF820)
+                }
+                continue
+            }
+            val action = part.clickEvent() ?: return null
+            val bit = (part.content().single().code - 0xE070) / 16
+            val width = 1 shl bit
+            if (x in cursor until cursor + width) return action
+            cursor += width + 1
+        }
+        return null
+    }
+
+    private fun control(key: String) = DialogControl(key, action(key))
+
+    private fun action(key: String) = ClickEvent.runCommand("/test $key")
+
+    private fun parts(body: Component) = body.children().filterIsInstance<TextComponent>()
+
+    private fun texts(body: Component) = parts(body).map { it.content() }
+
+    private fun events(body: Component) = parts(body).mapNotNull { it.clickEvent() }.toSet()
+
+    private fun hitStrips(body: Component) = parts(body).filter { it.clickEvent() != null }
+}
