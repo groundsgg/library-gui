@@ -159,7 +159,7 @@ class CardDialogTest {
             )
         val nodes = parts(CardDialog.render(DialogModel("Test", emptyList(), cards)))
         assertEquals(
-            listOf(0xe020, 0xe030, 0xe040),
+            listOf(0xe020, 0xe021, 0xe022, 0xe030, 0xe031, 0xe032, 0xe040, 0xe041, 0xe042),
             nodes
                 .filter { it.font()?.value() == "menu/selector" }
                 .map { it.content().single().code },

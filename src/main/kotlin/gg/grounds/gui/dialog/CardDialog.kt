@@ -184,11 +184,29 @@ object CardDialog {
         } else {
             val backdrop =
                 when {
-                    card.selected -> DialogArt.SUNRISE
-                    landscape == CardLandscape.CLOCK_TOWER -> DialogArt.CLOCK_TOWER
-                    else -> DialogArt.BRIDGE
+                    card.selected ->
+                        listOf(
+                            DialogArt.SUNRISE_LEFT,
+                            DialogArt.SUNRISE_CENTER,
+                            DialogArt.SUNRISE_RIGHT,
+                        )
+                    landscape == CardLandscape.CLOCK_TOWER ->
+                        listOf(
+                            DialogArt.CLOCK_TOWER_LEFT,
+                            DialogArt.CLOCK_TOWER_CENTER,
+                            DialogArt.CLOCK_TOWER_RIGHT,
+                        )
+                    else ->
+                        listOf(
+                            DialogArt.BRIDGE_LEFT,
+                            DialogArt.BRIDGE_CENTER,
+                            DialogArt.BRIDGE_RIGHT,
+                        )
                 }
-            art(backdrop, rect.x, rect.y)
+            // Three equal strips keep each high-resolution glyph inside the 256 px font atlas.
+            backdrop.forEachIndexed { index, strip ->
+                art(strip, rect.x + index * strip.width, rect.y)
+            }
         }
         val icon = card.icon
         var left = rect.x + 8
