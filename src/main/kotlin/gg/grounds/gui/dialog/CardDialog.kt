@@ -32,7 +32,13 @@ data class DialogCard(
     val selected: Boolean = false,
     val action: ClickEvent<*>? = null,
     val icon: DialogIcon? = null,
+    val landscape: CardLandscape? = null,
 )
+
+enum class CardLandscape {
+    CLOCK_TOWER,
+    BRIDGE,
+}
 
 enum class DialogIcon {
     GENERAL,
@@ -172,18 +178,49 @@ object CardDialog {
     }
 
     private fun DialogCanvas.card(rect: Rect, card: DialogCard) {
-        tile(rect, DialogArt.CARD, DialogArt.CARD_EDGE)
+        val landscape = card.landscape
+        if (landscape == null) {
+            tile(rect, DialogArt.CARD, DialogArt.CARD_EDGE)
+        } else {
+            val backdrop =
+                when {
+                    card.selected -> DialogArt.SUNRISE
+                    landscape == CardLandscape.CLOCK_TOWER -> DialogArt.CLOCK_TOWER
+                    else -> DialogArt.BRIDGE
+                }
+            art(backdrop, rect.x, rect.y)
+        }
         val icon = card.icon
         var left = rect.x + 8
         if (icon != null) {
             art(DialogArt.cardIcon(icon), left, rect.y + 3)
             left += 30
         }
-        val right = rect.right - if (card.selected) 24 else 8
+        val right =
+            rect.right -
+                when {
+                    landscape != null && !card.selected -> 62
+                    card.selected -> 24
+                    else -> 8
+                }
         val title = Rect(left, rect.y + 3, right - left, 13)
         val detail = Rect(left, rect.y + 17, right - left, 13)
-        label(card.title, title, DialogFont.LABEL, INK, bold = true, centered = false)
-        label(card.detail, detail, DialogFont.HINT, MUTED, centered = false)
+        val night = landscape != null && !card.selected
+        label(
+            card.title,
+            title,
+            DialogFont.LABEL,
+            if (night) TextColor.color(0xFFF3D6) else INK,
+            bold = true,
+            centered = false,
+        )
+        label(
+            card.detail,
+            detail,
+            DialogFont.HINT,
+            if (night) TextColor.color(0xD6E4FC) else MUTED,
+            centered = false,
+        )
         if (card.selected) art(DialogArt.CHECK, rect.right - 15, rect.y + 12)
         else hit(rect, card.action)
     }

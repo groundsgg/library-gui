@@ -148,6 +148,24 @@ class CardDialogTest {
         }
     }
 
+    @Test
+    fun `landscapes respect selection and leave plain cards alone`() {
+        val cards =
+            listOf(
+                DialogCard("A", "", landscape = CardLandscape.CLOCK_TOWER),
+                DialogCard("B", "", landscape = CardLandscape.BRIDGE),
+                DialogCard("C", "", selected = true, landscape = CardLandscape.BRIDGE),
+                DialogCard("D", ""),
+            )
+        val nodes = parts(CardDialog.render(DialogModel("Test", emptyList(), cards)))
+        assertEquals(
+            listOf(0xe020, 0xe030, 0xe040),
+            nodes
+                .filter { it.font()?.value() == "menu/selector" }
+                .map { it.content().single().code },
+        )
+    }
+
     private fun assertClear(body: Component, top: Int, height: Int) {
         var y = 0
         for (part in parts(body)) {
