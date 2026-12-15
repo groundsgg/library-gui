@@ -253,14 +253,20 @@ object CardDialog {
                     card.selected -> 24
                     else -> 8
                 }
-        val title = Rect(left, rect.y + 3, right - left, 13)
+        val titleRight =
+            if (card.selected && ticket != null && !currentLobby) rect.right - 70 else right
+        val boldTitle =
+            titleRight == right ||
+                DialogFont.LABEL.fit(card.title, rect.width, true).runs.sumOf { it.advance } <=
+                    titleRight - left
+        val title = Rect(left, rect.y + 3, titleRight - left, 13)
         val detail = Rect(left, rect.y + 17, right - left, 13)
         label(
             card.title,
             title,
             DialogFont.LABEL,
             if (ticket == null) INK else TextColor.color(0x3d2c19),
-            bold = true,
+            bold = boldTitle,
             centered = false,
         )
         label(
@@ -277,7 +283,12 @@ object CardDialog {
                     currentLobby -> 24
                     else -> 61
                 }
-            art(DialogArt.CHECK, rect.right - inset, rect.y + 12)
+            val checkX = rect.right - inset
+            if (ticket != null) {
+                val seal = DialogArt.TICKET_SEAL
+                art(seal, checkX + (DialogArt.CHECK.width - seal.width) / 2, rect.y + 7)
+            }
+            art(DialogArt.CHECK, checkX, rect.y + 12)
         } else hit(rect, card.action)
     }
 

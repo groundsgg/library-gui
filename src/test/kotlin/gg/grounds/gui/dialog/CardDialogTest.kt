@@ -159,12 +159,18 @@ class CardDialogTest {
             listOf(
                 DialogCard("A", "", ticket = TicketStamp.LOBBY),
                 DialogCard("B", "", ticket = TicketStamp.EUROPE),
-                DialogCard("C", "", selected = true, ticket = TicketStamp.EUROPE),
+                DialogCard(
+                    "Amérique du Nord",
+                    "",
+                    selected = true,
+                    ticket = TicketStamp.NORTH_AMERICA,
+                ),
                 DialogCard("D", ""),
             )
         val nodes = parts(CardDialog.render(DialogModel("Test", emptyList(), cards)))
+        assertTrue(nodes.any { it.content() == "Amérique du Nord" })
         assertEquals(
-            listOf(0xe020, 0xe005, 0xe020, 0xe057, 0xe030, 0xe057),
+            listOf(0xe020, 0xe005, 0xe020, 0xe057, 0xe030, 0xe068, 0xe0b7),
             nodes
                 .filter { it.font()?.value() == "menu/selector" }
                 .map { it.content().single().code },
