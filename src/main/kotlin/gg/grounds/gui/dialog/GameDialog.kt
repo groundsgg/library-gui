@@ -33,7 +33,7 @@ object GameDialog {
             grid.cards.lastOrNull()?.let { it.y + it.height + offset + 9 } ?: (statusTop + 36)
         val pager = if (grid.pageCount > 1 && model.pagination != null) 27 else 0
         val height = footer + pager + (if (model.controls.isEmpty()) 0 else 27) + 9
-        val canvas = DialogCanvas(height)
+        val canvas = DialogCanvas(height, compassOutline = true)
         with(canvas) {
             // Paint every strip from the same line so no later strip can erase a tall panorama.
             for (row in 0 until (height - 45) / 9) {
@@ -55,12 +55,11 @@ object GameDialog {
                 )
                 val icon =
                     when (tab.icon) {
-                        DialogIcon.GLOBE -> 0
-                        DialogIcon.GENERAL -> 1
-                        DialogIcon.REGION -> 2
-                        else -> index + if (model.tabs.size == 2) 1 else 0
+                        DialogIcon.GENERAL -> DialogArt.NAV_SOCIAL
+                        DialogIcon.REGION -> DialogArt.NAV_GAMEPLAY
+                        else -> DialogArt.GLOBE
                     }
-                compass(0xE090 + icon, x + 8, tabsTop + 9, 18)
+                art(icon, x + 7, tabsTop + 8)
                 label(
                     tab.label,
                     Rect(x + 36, tabsTop, 60, 36),

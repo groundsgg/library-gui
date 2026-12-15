@@ -355,6 +355,10 @@ object CardDialog {
             if (enabled) BUTTON_TEXT else DISABLED,
         )
         // Minecraft resolves clicks in whole nine-pixel lines, including both edges of the face.
-        hit(Rect(x, y, rect.width, rowHeight), control.action)
+        hit(
+            Rect(x, y, rect.width, rowHeight),
+            control.action,
+            if (compassOutline) Component.text(control.label) else null,
+        )
     }
 }

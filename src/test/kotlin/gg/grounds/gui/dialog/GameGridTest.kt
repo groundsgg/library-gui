@@ -42,7 +42,11 @@ class GameGridTest {
         for (child in body.children()) {
             if (child == net.kyori.adventure.text.Component.newline()) line++
             if (child.clickEvent() == action) {
-                assertTrue(child.hoverEvent() != null)
+                val tip = child.hoverEvent()?.value() as net.kyori.adventure.text.Component
+                val marker = tip.children().last() as net.kyori.adventure.text.TextComponent
+                assertEquals("grounds:menu/outline", marker.font().toString())
+                assertEquals("", marker.content())
+                assertEquals((6 shl 15) or (9 shl 9) or (24 shl 3) or 2, marker.color()?.value())
                 lines.add(line)
             }
         }
