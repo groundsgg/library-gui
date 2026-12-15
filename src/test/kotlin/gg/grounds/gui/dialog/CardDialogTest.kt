@@ -149,21 +149,54 @@ class CardDialogTest {
     }
 
     @Test
-    fun `landscapes respect selection and leave plain cards alone`() {
+    fun `ticket stamps respect selection and leave plain cards alone`() {
         val cards =
             listOf(
-                DialogCard("A", "", landscape = CardLandscape.CLOCK_TOWER),
-                DialogCard("B", "", landscape = CardLandscape.BRIDGE),
-                DialogCard("C", "", selected = true, landscape = CardLandscape.BRIDGE),
+                DialogCard("A", "", ticket = TicketStamp.LOBBY),
+                DialogCard("B", "", ticket = TicketStamp.EUROPE),
+                DialogCard("C", "", selected = true, ticket = TicketStamp.EUROPE),
                 DialogCard("D", ""),
             )
         val nodes = parts(CardDialog.render(DialogModel("Test", emptyList(), cards)))
         assertEquals(
-            listOf(0xe020, 0xe021, 0xe022, 0xe030, 0xe031, 0xe032, 0xe040, 0xe041, 0xe042),
+            listOf(0xe020, 0xe005, 0xe020, 0xe057, 0xe030, 0xe057),
             nodes
                 .filter { it.font()?.value() == "menu/selector" }
                 .map { it.content().single().code },
         )
+    }
+
+    @Test
+    fun `reserved page keeps controls anchored through empty partial and full pages`() {
+        val model =
+            DialogModel(
+                "Lobby",
+                emptyList(),
+                emptyList(),
+                pagination = DialogPagination("page", control("prev"), control("next")),
+                done = control("done"),
+                reserveFullPage = true,
+            )
+        val footer = CardGrid.CONTENT_TOP + 4 * CardGrid.ROW_HEIGHT
+        for ((count, page) in
+            listOf(0 to 0, 1 to 0, 6 to 0, 8 to 0, 9 to 0, 9 to 1, 17 to 1, 17 to 2)) {
+            val body =
+                CardDialog.render(
+                    model.copy(
+                        cards = List(count) { DialogCard("Lobby", "", action = action("join")) },
+                        pageIndex = page,
+                        status = if (count == 0) DialogStatus("Loading", control("retry")) else null,
+                    )
+                )
+            assertEquals(35, texts(body).count { it == "\n" } + 1)
+            assertEquals(action("done"), clickAt(body, 155, footer + 28))
+            assertEquals(if (page > 0) action("prev") else null, clickAt(body, 50, footer + 1))
+            assertEquals(
+                if ((page + 1) * 8 < count) action("next") else null,
+                clickAt(body, 260, footer + 1),
+            )
+            if (count <= 1 || page == 2) assertEquals(null, clickAt(body, 30, footer - 1))
+        }
     }
 
     private fun assertClear(body: Component, top: Int, height: Int) {

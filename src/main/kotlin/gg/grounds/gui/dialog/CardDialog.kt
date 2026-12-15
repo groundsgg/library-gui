@@ -17,6 +17,8 @@ data class DialogModel(
     val pagination: DialogPagination? = null,
     /** Supply this only when the host does not provide a native Done button. */
     val done: DialogControl? = null,
+    /** Reserve all card rows and the pager across tabs, refreshes and partial pages. */
+    val reserveFullPage: Boolean = false,
 )
 
 data class DialogTab(
@@ -32,12 +34,18 @@ data class DialogCard(
     val selected: Boolean = false,
     val action: ClickEvent<*>? = null,
     val icon: DialogIcon? = null,
-    val landscape: CardLandscape? = null,
+    val ticket: TicketStamp? = null,
 )
 
-enum class CardLandscape {
-    CLOCK_TOWER,
-    BRIDGE,
+enum class TicketStamp {
+    LOBBY,
+    EUROPE,
+    NORTH_AMERICA,
+    ASIA,
+    SOUTH_AMERICA,
+    AFRICA,
+    OCEANIA,
+    OTHER,
 }
 
 enum class DialogIcon {
@@ -69,16 +77,24 @@ object CardDialog {
         val showPager = grid.pageCount > 1 && model.pagination != null
         val statusHeight =
             if (model.status != null && grid.cards.isNotEmpty()) CardGrid.ROW_HEIGHT else 0
-        val pagerHeight = if (grid.pageCount > 1 && !showPager) -CardGrid.CONTROL_ROW_HEIGHT else 0
+        val contentTop = CardGrid.CONTENT_TOP + statusHeight
+        val contentBottom = contentTop + maxOf(grid.rows, 1) * CardGrid.ROW_HEIGHT
+        val footerTop =
+            if (model.reserveFullPage)
+                maxOf(
+                    contentBottom,
+                    CardGrid.CONTENT_TOP + CardGrid.PAGE_SIZE / 2 * CardGrid.ROW_HEIGHT,
+                )
+            else contentBottom
+        val pagerHeight = if (showPager || model.reserveFullPage) CardGrid.CONTROL_ROW_HEIGHT else 0
         val doneHeight = if (model.done == null) 0 else CardGrid.CONTROL_ROW_HEIGHT
-        val height = grid.bodyHeight + statusHeight + pagerHeight + doneHeight
+        val height = footerTop + pagerHeight + doneHeight + LINE
         val canvas = DialogCanvas(height)
 
         canvas.frame(height, model.tabs.isNotEmpty())
         canvas.label(model.title, Rect(9, 3, FRAME_WIDTH - 18, 32), DialogFont.HEADER)
         canvas.tabs(model.tabs)
 
-        val contentTop = CardGrid.CONTENT_TOP + statusHeight
         val cards =
             grid.cards.map { card ->
                 Rect(card.x, card.y + statusHeight, card.width, card.height) to
@@ -86,7 +102,13 @@ object CardDialog {
             }
         // Minecraft paints the body line by line. Anchor the whole background of each
         // control row before its text, so later lines cannot erase the lower pixels.
-        val footerTop = contentTop + maxOf(grid.rows, 1) * CardGrid.ROW_HEIGHT
+        if (contentBottom < footerTop) {
+            canvas.tile(
+                Rect(3, contentBottom, FRAME_WIDTH - 6, footerTop - contentBottom),
+                DialogArt.STATUS_FILL,
+                DialogArt.STATUS_EDGE,
+            )
+        }
         canvas.contentBackground(cards.map { it.first })
         if (model.status != null || cards.isEmpty()) {
             canvas.tile(
@@ -105,12 +127,10 @@ object CardDialog {
         model.status?.let { canvas.status(it, CardGrid.CONTENT_TOP) }
         cards.forEach { (rect, card) -> canvas.card(rect, card) }
 
-        var footer = footerTop
         if (showPager) {
-            canvas.pagination(footer, grid, requireNotNull(model.pagination))
-            footer += CardGrid.CONTROL_ROW_HEIGHT
+            canvas.pagination(footerTop, grid, requireNotNull(model.pagination))
         }
-        model.done?.let { canvas.control(it, WIDTH / 2 - 48, footer) }
+        model.done?.let { canvas.control(it, WIDTH / 2 - 48, footerTop + pagerHeight) }
         return canvas.render()
     }
 
@@ -178,34 +198,44 @@ object CardDialog {
     }
 
     private fun DialogCanvas.card(rect: Rect, card: DialogCard) {
-        val landscape = card.landscape
-        if (landscape == null) {
+        val ticket = card.ticket
+        val currentLobby = ticket == TicketStamp.LOBBY && card.selected
+        val wideTicket =
+            currentLobby &&
+                DialogFont.HINT.fit(card.detail, rect.width, false).runs.sumOf { it.advance } >
+                    rect.width - 54
+        if (ticket == null) {
             tile(rect, DialogArt.CARD, DialogArt.CARD_EDGE)
         } else {
-            val backdrop =
+            val paper =
                 when {
-                    card.selected ->
-                        listOf(
-                            DialogArt.SUNRISE_LEFT,
-                            DialogArt.SUNRISE_CENTER,
-                            DialogArt.SUNRISE_RIGHT,
-                        )
-                    landscape == CardLandscape.CLOCK_TOWER ->
-                        listOf(
-                            DialogArt.CLOCK_TOWER_LEFT,
-                            DialogArt.CLOCK_TOWER_CENTER,
-                            DialogArt.CLOCK_TOWER_RIGHT,
-                        )
-                    else ->
-                        listOf(
-                            DialogArt.BRIDGE_LEFT,
-                            DialogArt.BRIDGE_CENTER,
-                            DialogArt.BRIDGE_RIGHT,
-                        )
+                    wideTicket -> DialogArt.CURRENT_LOBBY
+                    card.selected -> DialogArt.CURRENT_TICKET
+                    else -> DialogArt.TICKET
                 }
-            // Three equal strips keep each high-resolution glyph inside the 256 px font atlas.
-            backdrop.forEachIndexed { index, strip ->
-                art(strip, rect.x + index * strip.width, rect.y)
+            art(paper, rect.x, rect.y)
+            val stamp =
+                when (ticket) {
+                    TicketStamp.LOBBY -> if (card.selected) null else DialogArt.CLOCK
+                    TicketStamp.EUROPE -> DialogArt.EUROPE
+                    TicketStamp.NORTH_AMERICA -> DialogArt.NORTH_AMERICA
+                    TicketStamp.ASIA -> DialogArt.ASIA
+                    TicketStamp.SOUTH_AMERICA -> DialogArt.SOUTH_AMERICA
+                    TicketStamp.AFRICA -> DialogArt.AFRICA
+                    TicketStamp.OCEANIA -> DialogArt.OCEANIA
+                    TicketStamp.OTHER -> DialogArt.NAV_REGION
+                }
+            if (stamp != null) {
+                val tint =
+                    if (ticket == TicketStamp.LOBBY || ticket == TicketStamp.OTHER)
+                        TextColor.color(0xffffff)
+                    else TextColor.color(0x865f57)
+                art(
+                    stamp,
+                    rect.right - 21 - stamp.width / 2,
+                    rect.y + (31 - stamp.height) / 2,
+                    tint,
+                )
             }
         }
         val icon = card.icon
@@ -217,18 +247,18 @@ object CardDialog {
         val right =
             rect.right -
                 when {
-                    landscape != null && !card.selected -> 62
+                    wideTicket -> 23
+                    ticket != null -> 46
                     card.selected -> 24
                     else -> 8
                 }
         val title = Rect(left, rect.y + 3, right - left, 13)
         val detail = Rect(left, rect.y + 17, right - left, 13)
-        val night = landscape != null && !card.selected
         label(
             card.title,
             title,
             DialogFont.LABEL,
-            if (night) TextColor.color(0xFFF3D6) else INK,
+            if (ticket == null) INK else TextColor.color(0x3d2c19),
             bold = true,
             centered = false,
         )
@@ -236,11 +266,18 @@ object CardDialog {
             card.detail,
             detail,
             DialogFont.HINT,
-            if (night) TextColor.color(0xD6E4FC) else MUTED,
+            if (ticket == null) MUTED else TextColor.color(0x5d4931),
             centered = false,
         )
-        if (card.selected) art(DialogArt.CHECK, rect.right - 15, rect.y + 12)
-        else hit(rect, card.action)
+        if (card.selected) {
+            val inset =
+                when {
+                    ticket == null || wideTicket -> 15
+                    currentLobby -> 24
+                    else -> 61
+                }
+            art(DialogArt.CHECK, rect.right - inset, rect.y + 12)
+        } else hit(rect, card.action)
     }
 
     private fun DialogCanvas.status(status: DialogStatus, y: Int) {
