@@ -145,6 +145,11 @@ class CardDialogTest {
                     .map { it.content().single().code },
             )
             assertEquals(1, nodes.count { it.content() == "\uf2b0" })
+            val active = if (page == 0) "next" else "previous"
+            val inactive = if (page == 0) "previous" else "next"
+            assertEquals(0xF3F0EA, nodes.single { it.content() == active }.color()?.value())
+            assertEquals(0x545454, nodes.single { it.content() == inactive }.color()?.value())
+            assertEquals(0x333333, nodes.single { it.content() == "1 / 2" }.color()?.value())
         }
     }
 

@@ -70,6 +70,7 @@ object CardDialog {
     private val INK = TextColor.color(0x101010)
     private val MUTED = TextColor.color(0x333333)
     private val DISABLED = TextColor.color(0x545454)
+    private val BUTTON_TEXT = TextColor.color(0xF3F0EA)
 
     fun render(model: DialogModel): Component {
         require(model.tabs.size <= 2) { "Card dialogs support up to two tabs" }
@@ -309,7 +310,7 @@ object CardDialog {
             control.label,
             rect.inset(6, 0, 6, 0),
             DialogFont.LABEL,
-            if (enabled) INK else DISABLED,
+            if (enabled) BUTTON_TEXT else DISABLED,
         )
         hit(rect, control.action)
     }
