@@ -29,7 +29,10 @@ object GameDialog {
      * y=98. Offset glyphs continue the frame to y=94.
      */
     fun searchPanel(title: String, hint: String): Component {
-        val canvas = DialogCanvas(54, interactive = false, lineWidth = SEARCH_WIDTH)
+        // FocusableTextWidget rewraps at the measured width when calculating its height.
+        // The last bitmap advances one pixel past its ink. Keep this inside both passes.
+        val canvas =
+            DialogCanvas(54, interactive = false, lineWidth = SEARCH_WIDTH, horizontalPadding = 1)
         with(canvas) {
             val width = SEARCH_WIDTH
             tile(Rect(3, 9, width - 6, 27), DialogArt.HEADER, DialogArt.HEADER_EDGE)

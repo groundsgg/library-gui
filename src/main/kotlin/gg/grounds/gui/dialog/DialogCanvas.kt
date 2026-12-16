@@ -95,6 +95,7 @@ internal class DialogCanvas(
     height: Int,
     private val interactive: Boolean = true,
     private val lineWidth: Int = CardGrid.WIDTH,
+    private val horizontalPadding: Int = 0,
 ) {
     private data class Draw(val x: Int, val advance: Int, val component: Component)
 
@@ -195,7 +196,7 @@ internal class DialogCanvas(
         val body = Component.text()
         for ((index, line) in lines.withIndex()) {
             if (index > 0) body.append(Component.newline())
-            var cursor = 0
+            var cursor = -horizontalPadding
 
             // Minecraft tests each line's invisible 9px bitmap strips from left to right.
             // Art and labels carry no events, so the pixels they paint cannot claim another hit.
@@ -218,15 +219,15 @@ internal class DialogCanvas(
             }
 
             // Reset the cursor and give every painted line the same net advance for centering.
-            body.move(lineWidth - cursor)
-            body.move(-lineWidth)
-            cursor = 0
+            body.move(lineWidth + horizontalPadding - cursor)
+            body.move(-(lineWidth + 2 * horizontalPadding))
+            cursor = -horizontalPadding
             for ((x, advance, component) in line.art + line.labels) {
                 body.move(x - cursor)
                 body.append(component)
                 cursor = x + advance
             }
-            body.move(lineWidth - cursor)
+            body.move(lineWidth + horizontalPadding - cursor)
         }
         return body.build()
     }

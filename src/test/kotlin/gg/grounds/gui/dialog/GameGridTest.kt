@@ -7,6 +7,66 @@ import net.kyori.adventure.text.event.ClickEvent
 
 class GameGridTest {
     @Test
+    fun `native height measurement never wraps the right edge of the search panel`() {
+        val body = GameDialog.searchPanel("Spiel suchen", "Spiel, Variante oder Kit")
+        var cursor = 0
+        var peak = 0
+        val widths = mutableListOf<Int>()
+        fun endLine() {
+            assertTrue(
+                peak <= cursor,
+                "The client would wrap a glyph at $peak when measuring at $cursor",
+            )
+            widths += cursor
+            cursor = 0
+            peak = 0
+        }
+        for (part in body.children()) {
+            if (part == net.kyori.adventure.text.Component.newline()) {
+                endLine()
+                continue
+            }
+            val text = (part as net.kyori.adventure.text.TextComponent).content()
+            val font = requireNotNull(part.font()).value()
+            cursor +=
+                when (font) {
+                    "menu/space" ->
+                        text.sumOf { c ->
+                            if (c.code < 0xF820) -(1 shl (c.code - 0xF800))
+                            else 1 shl (c.code - 0xF820)
+                        }
+                    "menu/art" ->
+                        DialogArt.entries
+                            .first {
+                                (it.component(
+                                        0,
+                                        net.kyori.adventure.text.format.NamedTextColor.WHITE,
+                                    ) as net.kyori.adventure.text.TextComponent)
+                                    .content() == text
+                            }
+                            .width + 1
+                    "menu/compass" ->
+                        when (text.single().code) {
+                            0xE092 -> 13
+                            in 0xE100..0xE105 -> 190
+                            in 0xE130..0xE137 -> 4
+                            in 0xE138..0xE13A -> 10
+                            else -> error("Unmeasured search glyph")
+                        }
+                    else -> {
+                        val role =
+                            if (font.startsWith("menu/concept_header_")) DialogFont.HEADER
+                            else DialogFont.HINT
+                        role.fit(text, GameDialog.SEARCH_WIDTH, false).runs.sumOf { it.advance }
+                    }
+                }
+            peak = maxOf(peak, cursor)
+        }
+        endLine()
+        assertEquals(List(6) { GameDialog.SEARCH_WIDTH + 2 }, widths)
+    }
+
+    @Test
     fun `search panel uses the compass lens and leaves input to the native dialog`() {
         val body = GameDialog.searchPanel("Spiel suchen", "Spiel, Variante oder Kit")
         assertEquals(
