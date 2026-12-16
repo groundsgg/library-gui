@@ -16,6 +16,8 @@ data class GameDialogModel(
     val section: String? = null,
     val search: DialogControl? = null,
     val clearSearch: DialogControl? = null,
+    val pendingGoals: Boolean = false,
+    val matchedChoice: String? = null,
 )
 
 data class GameCard(
@@ -41,7 +43,8 @@ object GameGrid {
         val highlights = large
         val cards =
             List(minOf(count - first, highlights + capacity)) { slot ->
-                if (slot < highlights)
+                if (count == 1 && large == 0) CardBounds(0, 6, 108, 372, 117)
+                else if (slot < highlights)
                     CardBounds(slot, 6 + slot * 189, 81, if (highlights == 1) 372 else 183, 117)
                 else {
                     val pos = slot - highlights

@@ -174,8 +174,30 @@ class GameGridTest {
             assertTrue(body.children().any { it.clickEvent() == search.action })
             return body.children().count { it == net.kyori.adventure.text.Component.newline() }
         }
-        assertEquals(height(10), height(0))
-        assertEquals(height(10), height(3))
+        assertTrue(height(0) < height(3))
+        assertTrue(height(3) < height(10))
+        assertEquals(372, GameGrid.layout(1, 0, 0).cards.single().width)
+        assertEquals(372, GameGrid.layout(1, 1, 0).cards.single().width)
+    }
+
+    @Test
+    fun `offline queue has no button surface and pager disappears on a single page`() {
+        val join = ClickEvent.runCommand("/join")
+        val card = GameCard("bedwars", "Squads", play = "Offline")
+        val m = GameDialogModel("BedWars", emptyList(), listOf(card), detail = card)
+        fun faces(view: GameDialogModel) =
+            GameDialog.render(view).children().count {
+                (it as? net.kyori.adventure.text.TextComponent)?.content()?.singleOrNull()?.code in
+                    0xF2B0..0xF2B8
+            }
+        assertEquals(0, faces(m))
+        assertEquals(1, faces(m.copy(cards = listOf(card.copy(action = join, play = "Play")))))
+        val overview = m.copy(detail = null, section = "Games")
+        val nav = DialogControl("Back", join)
+        assertEquals(
+            GameDialog.render(overview),
+            GameDialog.render(overview.copy(pagination = DialogPagination("1/1", nav, nav))),
+        )
     }
 
     @Test
@@ -244,7 +266,7 @@ class GameGridTest {
 
     @Test
     fun `featured cards stay pinned while other cards occur once`() {
-        for (featured in 0..2) for (count in listOf(0, 1, 5, 6, 7, 10, 12)) {
+        for (featured in 0..2) for (count in listOf(0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12)) {
             val first = GameGrid.layout(count, featured, 0)
             val pages = List(first.pageCount) { GameGrid.layout(count, featured, it) }
             val pinned = minOf(count, featured)
