@@ -1,11 +1,76 @@
 package gg.grounds.gui.dialog
 
+import gg.grounds.gui.layout.Rect
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import net.kyori.adventure.text.event.ClickEvent
 
 class GameGridTest {
+    @Test
+    fun `footer faces are centered with all lines clickable`() {
+        val kit = GameCard("bow", "Bow", "Ungewertet")
+        val back = ClickEvent.runCommand("/back")
+        val npc = ClickEvent.runCommand("/npc")
+        val model =
+            GameDialogModel(
+                "Duels",
+                emptyList(),
+                List(9) { kit },
+                detail = kit,
+                kits = true,
+                controls = listOf(DialogControl("Zurück", back), DialogControl("Zum NPC", npc)),
+            )
+        val children = GameDialog.render(model).children()
+        assertEquals(
+            2,
+            children.count {
+                (it as? net.kyori.adventure.text.TextComponent)?.content() == "\uF2B3"
+            },
+        )
+        for (action in listOf(back, npc)) {
+            var line = 0
+            val hits = mutableSetOf<Int>()
+            for (child in children) {
+                if (child == net.kyori.adventure.text.Component.newline()) line++
+                if (child.clickEvent() == action) hits.add(line)
+            }
+            assertEquals(3, hits.size)
+        }
+    }
+
+    @Test
+    fun `badge centres the icon and visible caption across locales`() {
+        val badge = Rect(6, 90, 122, 15)
+        for (caption in
+            listOf(
+                "Empfohlen",
+                "Spiel des Tages",
+                "Ranked im Fokus",
+                "Game of the day",
+                "Recommended",
+                "Ranked spotlight",
+                "Jeu du jour",
+                "En vedette",
+                "Focus Ranked",
+                "Juego del día",
+                "Recomendado",
+                "Foco Ranked",
+            )) {
+            val ranked = caption.contains("Ranked")
+            val (iconX, text) = GameDialog.badgeLayout(badge, caption, ranked)
+            val ink = DialogFont.HINT.fit(caption, text.width, true).ink
+            val start = iconX + if (ranked) 3 else 2
+            val end = start + if (ranked) 10 else 13
+            assertEquals(4, text.x - end, caption)
+            val left = start - badge.x
+            val right = badge.right - text.x - ink.width
+            assertTrue(left >= 2 && right - left in 0..1, caption)
+            assertTrue((text.y - badge.y) - (badge.bottom - text.bottom) in 0..1, caption)
+            if (caption == "Empfohlen" || caption == "Spiel des Tages") assertEquals(94, text.y)
+        }
+    }
+
     @Test
     fun `native height measurement never wraps the right edge of the search panel`() {
         val body = GameDialog.searchPanel("Spiel suchen", "Spiel, Variante oder Kit")
@@ -147,7 +212,7 @@ class GameGridTest {
     }
 
     @Test
-    fun `section leaves one clear line between navigation and each adjacent card row`() {
+    fun `section reserves the same space between both card groups`() {
         for (featured in 0..2) for (page in 0..1) {
             val grid = GameGrid.layout(10, featured, page)
             val top = GameGrid.sectionTop(featured)
@@ -172,6 +237,37 @@ class GameGridTest {
     }
 
     @Test
+    fun `featured section moves text and search together without moving the next card`() {
+        val search = ClickEvent.runCommand("/search")
+        val play = ClickEvent.runCommand("/play")
+        for (featured in 0..2) for (page in 0..1) {
+            val top = if (featured == 0) 81 else 207
+            val listTop = top + 27
+            val model =
+                GameDialogModel(
+                    "Games",
+                    emptyList(),
+                    List(10) { GameCard("duel", "Duels", action = play) },
+                    featured,
+                    page,
+                    section = "More",
+                    search = DialogControl("Search", search),
+                )
+            val lines = mutableSetOf<Int>()
+            var y = 0
+            for (child in GameDialog.render(model).children()) {
+                if (child == net.kyori.adventure.text.Component.newline()) y += 9
+                if (child.clickEvent() == search) lines.add(y)
+                if (child.clickEvent() == play) assertTrue(y < top - 9 || y >= listTop)
+                if ((child as? net.kyori.adventure.text.TextComponent)?.content() == "\uE093")
+                    assertEquals(top, y)
+            }
+            assertEquals(setOf(top, top + 9, top + 18), lines)
+            assertEquals(listTop, GameGrid.layout(10, featured, page).cards[featured].y)
+        }
+    }
+
+    @Test
     fun `ten modes keep two highlights and four other games per page`() {
         assertEquals(listOf(0, 1, 2, 3, 4, 5), GameGrid.layout(10, 2, 0).cards.map { it.index })
         assertEquals(listOf(0, 1, 6, 7, 8, 9), GameGrid.layout(10, 2, 1).cards.map { it.index })
@@ -193,7 +289,8 @@ class GameGridTest {
             assertEquals(
                 1,
                 body.children().count {
-                    (it as? net.kyori.adventure.text.TextComponent)?.content() == "\uE092"
+                    (it as? net.kyori.adventure.text.TextComponent)?.content() ==
+                        if (n > 2) "\uE093" else "\uE092"
                 },
             )
             assertTrue(body.children().any { it.clickEvent() == search.action })

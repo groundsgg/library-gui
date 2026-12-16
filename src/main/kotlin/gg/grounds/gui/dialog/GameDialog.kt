@@ -215,13 +215,18 @@ object GameDialog {
                 )
             }
             if (header == null) {
+                // Use the last free line above the list for the hit area. Keep the card
+                // positions fixed and centre the visible row four pixels lower within it.
+                val lower = model.cards.size > model.featured && !separatePager
                 val top = sectionY
+                val shift = if (lower) 4 else 0
+                val hitHeight = if (lower) 27 else 18
                 if (overviewPager) {
                     val pages = requireNotNull(model.pagination)
                     if (separatePager) with(CardDialog) { canvas.pagination(top + 18, grid, pages) }
                     else {
                         fun arrow(x: Int, symbol: String, control: DialogControl) {
-                            val rect = Rect(x, top, 36, 18)
+                            val rect = Rect(x, top + shift, 36, 18)
                             label(
                                 symbol,
                                 rect,
@@ -229,28 +234,37 @@ object GameDialog {
                                 if (control.action == null) TextColor.color(0x747474) else ink,
                                 true,
                             )
-                            hit(rect, control.action)
+                            hit(Rect(x, top, 36, hitHeight), control.action)
                         }
                         arrow(148, "<", pages.previous)
-                        label(pages.label, Rect(184, top, 74, 18), DialogFont.HINT, muted)
+                        label(pages.label, Rect(184, top + shift, 74, 18), DialogFont.HINT, muted)
                         arrow(258, ">", pages.next)
                     }
                 }
                 model.search?.let { control ->
-                    val target = Rect(300, top, 78, 18)
+                    val target = Rect(300, top, 78, hitHeight)
                     label(
                         control.label,
-                        target.inset(19, 0, 0, 0),
+                        Rect(target.x + 19, top + shift, target.width - 19, 18),
                         DialogFont.HINT,
                         muted,
                         centered = false,
                     )
-                    compass(0xE092, target.x + 1, top, 12)
+                    compass(if (lower) 0xE093 else 0xE092, target.x + 1, top, 12)
                     hit(target, control.action)
                 }
                 model.section?.let {
                     model.clearSearch?.let { clear ->
-                        with(CardDialog) { canvas.control(clear, 198, top, 18, labelOffset = 1) }
+                        with(CardDialog) {
+                            canvas.control(
+                                clear,
+                                198,
+                                top,
+                                hitHeight,
+                                labelOffset = if (lower) 0 else 1,
+                                faceOffset = if (lower) -1 else 0,
+                            )
+                        }
                     }
                     val end =
                         when {
@@ -259,7 +273,7 @@ object GameDialog {
                             model.search != null -> 294
                             else -> 378
                         }
-                    val band = Rect(6, top, end - 6, 18)
+                    val band = Rect(6, top + shift, end - 6, 18)
                     label(it, band, DialogFont.HINT, muted, centered = false)
                     val start = band.x + DialogFont.HINT.fit(it, band.width, false).ink.width + 6
                     // The pinned Vanilla underscore is a continuous 5x1 stroke. Overlap the
@@ -340,7 +354,9 @@ object GameDialog {
                         control,
                         (384 - model.controls.size * 108) / 2 + 6 + index * 108,
                         footer + pager,
-                        labelOffset = 1,
+                        // The lower frame consumes three pixels of the bottom margin.
+                        rowHeight = 27,
+                        faceOffset = -2,
                     )
                 }
             }
@@ -377,6 +393,20 @@ object GameDialog {
             )
     }
 
+    /** Centre the visible Vanilla icon and bold caption together, excluding texture padding. */
+    internal fun badgeLayout(badge: Rect, caption: String, ranked: Boolean): Pair<Int, Rect> {
+        // Opaque columns of the helmet are 3..12, those of the star are 2..14.
+        val inset = if (ranked) 3 else 2
+        val iconWidth = if (ranked) 10 else 13
+        val gap = 4
+        val maxWidth = 101
+        val ink = DialogFont.HINT.fit(caption, maxWidth, true).ink
+        val left = badge.centredX(iconWidth + gap + ink.width)
+        // Round half pixels down the screen to keep lowercase stems on the icon's centre line.
+        val top = badge.y + (badge.height - ink.height + 1) / 2
+        return (left - inset) to Rect(left + iconWidth + gap, top, maxWidth, ink.height)
+    }
+
     private fun DialogCanvas.picture(card: GameCard, rect: Rect, header: Boolean) {
         val mode = if (card.id == "duels" || card.id == "queue/duel") "duel" else card.id
         val code = 0xE000 + 16 * modes.indexOf(mode).coerceAtLeast(0)
@@ -390,19 +420,17 @@ object GameDialog {
         if (featured) {
             card.badge?.let {
                 val purple = mode == "duel"
-                compass(if (purple) 0xE082 else 0xE081, rect.x, rect.y + 9, 122)
-                compass(
-                    if (purple) 0xE091 else 0xE090,
-                    rect.x + 2,
-                    rect.y + 9,
-                    if (purple) 13 else 15,
-                )
+                val badge = Rect(rect.x, rect.y + 9, 122, 15)
+                val (iconX, text) = badgeLayout(badge, it, purple)
+                compass(if (purple) 0xE082 else 0xE081, badge.x, badge.y, badge.width)
+                compass(if (purple) 0xE091 else 0xE090, iconX, badge.y, if (purple) 13 else 15)
                 label(
                     it,
-                    Rect(rect.x + 18, rect.y + 9, 101, 15),
+                    text,
                     DialogFont.HINT,
                     if (purple) TextColor.color(0xffffff) else ink,
-                    true,
+                    bold = true,
+                    centered = false,
                 )
             }
             card.goal?.let { goal(it, rect.x, rect.bottom - 18, rect.width) }
@@ -565,7 +593,7 @@ object GameDialog {
                     when {
                         kits && leave != null -> 2
                         subtitle.isBlank() -> 11
-                        else -> 4
+                        else -> 5
                     },
                 width,
                 14,
@@ -577,7 +605,7 @@ object GameDialog {
         )
         label(
             subtitle,
-            Rect(rect.x + 31, rect.y + 18, width, 13),
+            Rect(rect.x + 31, rect.y + 19, width, 13),
             DialogFont.HINT,
             TextColor.color(0xffeed9),
             centered = false,
