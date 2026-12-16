@@ -22,13 +22,44 @@ object GameDialog {
 
     const val SEARCH_WIDTH = 252
     const val SEARCH_INPUT_WIDTH = SEARCH_WIDTH - 24
-    const val SEARCH_BUTTON_WIDTH = (SEARCH_WIDTH - 2) / 2
+    // Two 106 px native targets with a 2 px gap place the centres 108 px apart.
+    const val SEARCH_BUTTON_WIDTH = 106
 
     /**
-     * The six text lines end at y=54. Vanilla places the input at y=68..88 and the button row at
-     * y=98..118. The scroll container clips everything below the buttons, so their native borders
-     * form the bottom edge of the panel.
+     * The client clips the body at y=118, directly below the action row. The title is outside that
+     * clip. Its 30 px neighbour (gap + info icon) centres the complete 252 px frame. E150..E154 and
+     * E157 extend the frame from y=110 to y=128 relative to the body.
      */
+    fun searchTitle(title: String): Component {
+        val width = SEARCH_WIDTH - 30
+        val canvas = DialogCanvas(9, interactive = false, lineWidth = width)
+        with(canvas) {
+            compass(0xE157, 3, 0, 189)
+            compass(0xE157, SEARCH_WIDTH - 192, 0, 189)
+            compass(0xE150, 0, 0, 3)
+            compass(0xE151, SEARCH_WIDTH - 3, 0, 3)
+            compass(0xE152, 0, 0, 9)
+            for (x in 9 until SEARCH_WIDTH - 9 step 9) compass(0xE153, x, 0, 9)
+            compass(0xE154, SEARCH_WIDTH - 9, 0, 9)
+            label(title, Rect(0, 0, width, 9), DialogFont.LABEL, shadow = true)
+        }
+        return canvas.render()
+    }
+
+    /** Keep native actions and keyboard focus, with the same faces as the Settings controls. */
+    fun searchButton(text: String): Component {
+        val width = DialogArt.CONTROL.width
+        val canvas = DialogCanvas(9, interactive = false, lineWidth = width)
+        with(canvas) {
+            // Button text starts six pixels below the top. Cover the native face, including
+            // five pixels on either side. The body clip ends exactly at the button bottom.
+            for (x in -5..width - 2 step 9) compass(0xE155, x, 0, 9)
+            compass(0xE156, 0, 0, width, CardDialog.BUTTON_TINT)
+            label(text, Rect(6, 0, width - 12, 9), DialogFont.LABEL, CardDialog.BUTTON_TEXT)
+        }
+        return canvas.render()
+    }
+
     fun searchPanel(title: String, hint: String): Component {
         // FocusableTextWidget rewraps at the measured width when calculating its height.
         // The last bitmap advances one pixel past its ink. Keep this inside both passes.
@@ -40,17 +71,15 @@ object GameDialog {
             tile(Rect(9, 0, width - 18, 9), DialogArt.TOP, DialogArt.TOP_EDGE)
             art(DialogArt.TOP_LEFT, 0, 0)
             art(DialogArt.TOP_RIGHT, width - 9, 0)
-            for (row in 0..8) {
+            for (row in 0..9) {
                 compass(0xE100 + row, 3, 36, 189)
                 compass(0xE100 + row, width - 192, 36, 189)
             }
-            // Only y=117 is visible. Join the two bottom borders across the 2 px button gap.
-            compass(0xE109, (width - 189) / 2, 36, 189, TextColor.color(0x000000))
             for (y in 9..45 step 9) {
                 art(DialogArt.LEFT, 0, y)
                 art(DialogArt.RIGHT, width - 3, y)
             }
-            for (base in listOf(0xE130, 0xE132, 0xE134, 0xE136, 0xE140)) {
+            for (base in listOf(0xE130, 0xE132, 0xE134, 0xE136, 0xE140, 0xE142, 0xE144, 0xE146)) {
                 compass(base, 0, 45, 3)
                 compass(base + 1, width - 3, 45, 3)
             }

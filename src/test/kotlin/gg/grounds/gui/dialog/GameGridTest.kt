@@ -50,7 +50,7 @@ class GameGridTest {
                             0xE092 -> 13
                             in 0xE100..0xE109 -> 190
                             in 0xE130..0xE137,
-                            in 0xE140..0xE141 -> 4
+                            in 0xE140..0xE147 -> 4
                             else -> error("Unmeasured search glyph")
                         }
                     else -> {
@@ -77,15 +77,8 @@ class GameGridTest {
             body.children().filterIsInstance<net.kyori.adventure.text.TextComponent>().map {
                 it.content()
             }
-        for (code in (0xE130..0xE137) + (0xE140..0xE141) + (0xE100..0xE109)) assertTrue(
+        for (code in (0xE130..0xE137) + (0xE140..0xE147) + (0xE100..0xE109)) assertTrue(
             code.toChar().toString() in glyphs
-        )
-        assertEquals(GameDialog.SEARCH_WIDTH, 2 * GameDialog.SEARCH_BUTTON_WIDTH + 2)
-        assertTrue(
-            body.children().any {
-                (it as? net.kyori.adventure.text.TextComponent)?.content() == "\uE109" &&
-                    it.color()?.value() == 0
-            }
         )
         assertTrue(body.children().none { it.clickEvent() != null })
         assertTrue(
@@ -94,6 +87,25 @@ class GameGridTest {
                     it.font().toString() == "grounds:menu/compass"
             }
         )
+    }
+
+    @Test
+    fun `search footer uses the unclipped title and settings button spacing`() {
+        fun glyphs(component: net.kyori.adventure.text.Component) =
+            component
+                .children()
+                .filterIsInstance<net.kyori.adventure.text.TextComponent>()
+                .filter { it.font()?.value() == "menu/compass" }
+                .map { it.content().single().code }
+        val header = glyphs(GameDialog.searchTitle("Spiel suchen"))
+        assertEquals(GameDialog.SEARCH_WIDTH, 18 + 9 * header.count { it == 0xE153 })
+        assertTrue(header.containsAll(listOf(0xE150, 0xE151, 0xE152, 0xE154, 0xE157)))
+        assertEquals(12, GameDialog.SEARCH_BUTTON_WIDTH + 2 - DialogArt.CONTROL.width)
+        for (text in listOf("Zurück", "Suchen")) {
+            val label = GameDialog.searchButton(text)
+            assertEquals(1, glyphs(label).count { it == 0xE156 })
+            assertTrue(label.children().none { it.clickEvent() != null })
+        }
     }
 
     @Test
