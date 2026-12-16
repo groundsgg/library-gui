@@ -22,11 +22,12 @@ object GameDialog {
 
     const val SEARCH_WIDTH = 252
     const val SEARCH_INPUT_WIDTH = SEARCH_WIDTH - 24
-    const val SEARCH_BUTTON_WIDTH = (SEARCH_INPUT_WIDTH - 2) / 2
+    const val SEARCH_BUTTON_WIDTH = (SEARCH_WIDTH - 2) / 2
 
     /**
      * The six text lines end at y=54. Vanilla places the input at y=68..88 and the button row at
-     * y=98..118. Offset glyphs continue the frame to y=130, leaving a 12 px inset.
+     * y=98..118. The scroll container clips everything below the buttons, so their native borders
+     * form the bottom edge of the panel.
      */
     fun searchPanel(title: String, hint: String): Component {
         // FocusableTextWidget rewraps at the measured width when calculating its height.
@@ -39,23 +40,20 @@ object GameDialog {
             tile(Rect(9, 0, width - 18, 9), DialogArt.TOP, DialogArt.TOP_EDGE)
             art(DialogArt.TOP_LEFT, 0, 0)
             art(DialogArt.TOP_RIGHT, width - 9, 0)
-            for (row in 0..9) {
+            for (row in 0..8) {
                 compass(0xE100 + row, 3, 36, 189)
                 compass(0xE100 + row, width - 192, 36, 189)
             }
+            // Only y=117 is visible. Join the two bottom borders across the 2 px button gap.
+            compass(0xE109, (width - 189) / 2, 36, 189, TextColor.color(0x000000))
             for (y in 9..45 step 9) {
                 art(DialogArt.LEFT, 0, y)
                 art(DialogArt.RIGHT, width - 3, y)
             }
-            for (base in listOf(0xE130, 0xE140)) {
-                for (row in 0..3) {
-                    compass(base + row * 2, 0, 45, 3)
-                    compass(base + row * 2 + 1, width - 3, 45, 3)
-                }
+            for (base in listOf(0xE130, 0xE132, 0xE134, 0xE136, 0xE140)) {
+                compass(base, 0, 45, 3)
+                compass(base + 1, width - 3, 45, 3)
             }
-            compass(0xE148, 0, 45, 9)
-            for (x in 9 until width - 9 step 9) compass(0xE149, x, 45, 9)
-            compass(0xE14A, width - 9, 45, 9)
             label(title, Rect(9, 3, width - 18, 32), DialogFont.HEADER)
             compass(0xE092, 12, 45, 12)
             label(hint, Rect(31, 45, width - 43, 18), DialogFont.HINT, muted, centered = false)
@@ -136,7 +134,13 @@ object GameDialog {
                 val top = (if (model.featured > 0) 198 else 81) + offset
                 model.search?.let { control ->
                     val target = Rect(300, top, 78, 18)
-                    label(control.label, target.inset(14, 0, 0, 0), DialogFont.HINT, ink, true)
+                    label(
+                        control.label,
+                        target.inset(19, 0, 0, 0),
+                        DialogFont.HINT,
+                        muted,
+                        centered = false,
+                    )
                     compass(0xE092, target.x + 1, top, 12)
                     hit(target, control.action)
                 }

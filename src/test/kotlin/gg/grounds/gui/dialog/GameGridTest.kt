@@ -50,8 +50,7 @@ class GameGridTest {
                             0xE092 -> 13
                             in 0xE100..0xE109 -> 190
                             in 0xE130..0xE137,
-                            in 0xE140..0xE147 -> 4
-                            in 0xE148..0xE14A -> 10
+                            in 0xE140..0xE141 -> 4
                             else -> error("Unmeasured search glyph")
                         }
                     else -> {
@@ -78,11 +77,16 @@ class GameGridTest {
             body.children().filterIsInstance<net.kyori.adventure.text.TextComponent>().map {
                 it.content()
             }
-        for (code in (0xE130..0xE137) + (0xE140..0xE14A) + (0xE100..0xE109)) assertTrue(
+        for (code in (0xE130..0xE137) + (0xE140..0xE141) + (0xE100..0xE109)) assertTrue(
             code.toChar().toString() in glyphs
         )
-        assertEquals(GameDialog.SEARCH_INPUT_WIDTH, 2 * GameDialog.SEARCH_BUTTON_WIDTH + 2)
-        assertEquals(GameDialog.SEARCH_WIDTH, 18 + 9 * glyphs.count { it == "\uE149" })
+        assertEquals(GameDialog.SEARCH_WIDTH, 2 * GameDialog.SEARCH_BUTTON_WIDTH + 2)
+        assertTrue(
+            body.children().any {
+                (it as? net.kyori.adventure.text.TextComponent)?.content() == "\uE109" &&
+                    it.color()?.value() == 0
+            }
+        )
         assertTrue(body.children().none { it.clickEvent() != null })
         assertTrue(
             body.children().any {
@@ -106,6 +110,14 @@ class GameGridTest {
                 clearSearch = clear,
             )
         val body = GameDialog.render(view)
+        val searchLabel =
+            body.children().filterIsInstance<net.kyori.adventure.text.TextComponent>().single {
+                it.content() == "Suchen"
+            }
+        assertEquals(
+            net.kyori.adventure.text.format.TextDecoration.State.FALSE,
+            searchLabel.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD),
+        )
         for (control in listOf(clear, search)) {
             var line = 0
             val hits = mutableSetOf<Int>()
