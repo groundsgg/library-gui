@@ -22,11 +22,11 @@ object GameDialog {
 
     const val SEARCH_WIDTH = 252
     const val SEARCH_INPUT_WIDTH = SEARCH_WIDTH - 24
-    const val SEARCH_BUTTON_WIDTH = (SEARCH_WIDTH - 2) / 2
+    const val SEARCH_BUTTON_WIDTH = (SEARCH_INPUT_WIDTH - 2) / 2
 
     /**
      * The six text lines end at y=54. Vanilla places the input at y=68..88 and the button row at
-     * y=98. Offset glyphs continue the frame to y=94.
+     * y=98..118. Offset glyphs continue the frame to y=130, leaving a 12 px inset.
      */
     fun searchPanel(title: String, hint: String): Component {
         // FocusableTextWidget rewraps at the measured width when calculating its height.
@@ -39,7 +39,7 @@ object GameDialog {
             tile(Rect(9, 0, width - 18, 9), DialogArt.TOP, DialogArt.TOP_EDGE)
             art(DialogArt.TOP_LEFT, 0, 0)
             art(DialogArt.TOP_RIGHT, width - 9, 0)
-            for (row in 0..5) {
+            for (row in 0..9) {
                 compass(0xE100 + row, 3, 36, 189)
                 compass(0xE100 + row, width - 192, 36, 189)
             }
@@ -47,13 +47,15 @@ object GameDialog {
                 art(DialogArt.LEFT, 0, y)
                 art(DialogArt.RIGHT, width - 3, y)
             }
-            for (row in 0..3) {
-                compass(0xE130 + row * 2, 0, 45, 3)
-                compass(0xE131 + row * 2, width - 3, 45, 3)
+            for (base in listOf(0xE130, 0xE140)) {
+                for (row in 0..3) {
+                    compass(base + row * 2, 0, 45, 3)
+                    compass(base + row * 2 + 1, width - 3, 45, 3)
+                }
             }
-            compass(0xE138, 0, 45, 9)
-            for (x in 9 until width - 9 step 9) compass(0xE139, x, 45, 9)
-            compass(0xE13A, width - 9, 45, 9)
+            compass(0xE148, 0, 45, 9)
+            for (x in 9 until width - 9 step 9) compass(0xE149, x, 45, 9)
+            compass(0xE14A, width - 9, 45, 9)
             label(title, Rect(9, 3, width - 18, 32), DialogFont.HEADER)
             compass(0xE092, 12, 45, 12)
             label(hint, Rect(31, 45, width - 43, 18), DialogFont.HINT, muted, centered = false)

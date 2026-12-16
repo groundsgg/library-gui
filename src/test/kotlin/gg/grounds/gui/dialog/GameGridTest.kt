@@ -48,9 +48,10 @@ class GameGridTest {
                     "menu/compass" ->
                         when (text.single().code) {
                             0xE092 -> 13
-                            in 0xE100..0xE105 -> 190
-                            in 0xE130..0xE137 -> 4
-                            in 0xE138..0xE13A -> 10
+                            in 0xE100..0xE109 -> 190
+                            in 0xE130..0xE137,
+                            in 0xE140..0xE147 -> 4
+                            in 0xE148..0xE14A -> 10
                             else -> error("Unmeasured search glyph")
                         }
                     else -> {
@@ -77,9 +78,11 @@ class GameGridTest {
             body.children().filterIsInstance<net.kyori.adventure.text.TextComponent>().map {
                 it.content()
             }
-        for (code in 0xE130..0xE13A) assertTrue(code.toChar().toString() in glyphs)
-        assertEquals(GameDialog.SEARCH_WIDTH, 2 * GameDialog.SEARCH_BUTTON_WIDTH + 2)
-        assertEquals(GameDialog.SEARCH_WIDTH, 18 + 9 * glyphs.count { it == "\uE139" })
+        for (code in (0xE130..0xE137) + (0xE140..0xE14A) + (0xE100..0xE109)) assertTrue(
+            code.toChar().toString() in glyphs
+        )
+        assertEquals(GameDialog.SEARCH_INPUT_WIDTH, 2 * GameDialog.SEARCH_BUTTON_WIDTH + 2)
+        assertEquals(GameDialog.SEARCH_WIDTH, 18 + 9 * glyphs.count { it == "\uE149" })
         assertTrue(body.children().none { it.clickEvent() != null })
         assertTrue(
             body.children().any {
