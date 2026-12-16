@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/groundsgg/library-gui/compare/v1.0.1...v1.1.0) (2026-12-16)
+
+
+### Features
+
+* **gui:** add paged card dialogs with stable controls ([#50](https://github.com/groundsgg/library-gui/issues/50)) ([5cd0a9e](https://github.com/groundsgg/library-gui/commit/5cd0a9e2692fd96248d68e0bc08d706106857713))
+* **gui:** render illustrated game selection and queue controls ([#52](https://github.com/groundsgg/library-gui/issues/52)) ([5a634b9](https://github.com/groundsgg/library-gui/commit/5a634b9ae24623abcf4df63db19bd2768c365559))
+
 ## [1.0.1](https://github.com/groundsgg/library-gui/compare/v1.0.0...v1.0.1) (2026-10-14)
 
 
