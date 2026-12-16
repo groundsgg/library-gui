@@ -20,6 +20,22 @@ object GameDialog {
             "battlegrounds",
         )
 
+    /** Native text input follows this panel so keyboard and clipboard handling stay client-side. */
+    fun searchPanel(title: String, hint: String): Component {
+        val canvas = DialogCanvas(72, interactive = false)
+        with(canvas) {
+            for (row in 0..2) {
+                compass(0xE100 + row, 3, 36, 189)
+                compass(0xE100 + row, 192, 36, 189)
+            }
+            with(CardDialog) { canvas.frame(72, null) }
+            label(title, Rect(9, 3, 365, 32), DialogFont.HEADER)
+            compass(0xE092, 15, 45, 12)
+            label(hint, Rect(35, 45, 334, 18), DialogFont.HINT, muted, centered = false)
+        }
+        return canvas.render()
+    }
+
     fun render(model: GameDialogModel): Component = draw(model, false)
 
     /** Same canvas and artwork as the live view, with inert targets and pending goal strips. */
@@ -94,29 +110,20 @@ object GameDialog {
                 model.search?.let { control ->
                     val target = Rect(300, top, 78, 18)
                     label(control.label, target.inset(14, 0, 0, 0), DialogFont.HINT, ink, true)
-                    // Draw a small lens using the menu font's square dot.
-                    for ((dy, row) in
-                        listOf(" ### ", "#   #", "#   #", "#   #", " ### #", "      #")
-                            .withIndex()) {
-                        for ((dx, pixel) in row.withIndex()) if (pixel == '#')
-                            label(
-                                ".",
-                                Rect(301 + dx * 2, top + 3 + dy * 2, 3, 2),
-                                DialogFont.HINT,
-                                muted,
-                                true,
-                            )
-                    }
+                    compass(0xE092, target.x + 1, top, 12)
                     hit(target, control.action)
                 }
                 model.section?.let {
                     model.clearSearch?.let { clear ->
-                        val back = Rect(6, top, 64, 18)
-                        label(clear.label, back, DialogFont.HINT, ink, true)
-                        hit(back, clear.action)
+                        with(CardDialog) { canvas.control(clear, 198, top, 18) }
                     }
-                    val left = if (model.clearSearch == null) 6 else 76
-                    val band = Rect(left, top, (if (model.search == null) 378 else 294) - left, 18)
+                    val end =
+                        when {
+                            model.clearSearch != null -> 192
+                            model.search != null -> 294
+                            else -> 378
+                        }
+                    val band = Rect(6, top, end - 6, 18)
                     label(it, band, DialogFont.HINT, muted, centered = false)
                     val start = band.x + DialogFont.HINT.fit(it, band.width, false).ink.width + 6
                     // The pinned Vanilla underscore is a continuous 5x1 stroke. Overlap the

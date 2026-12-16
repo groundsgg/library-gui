@@ -7,6 +7,52 @@ import net.kyori.adventure.text.event.ClickEvent
 
 class GameGridTest {
     @Test
+    fun `search panel uses the compass lens and leaves input to the native dialog`() {
+        val body = GameDialog.searchPanel("Spiel suchen", "Spiel, Variante oder Kit")
+        assertEquals(
+            7,
+            body.children().count { it == net.kyori.adventure.text.Component.newline() },
+        )
+        assertTrue(body.children().none { it.clickEvent() != null })
+        assertTrue(
+            body.children().any {
+                (it as? net.kyori.adventure.text.TextComponent)?.content() == "\uE092" &&
+                    it.font().toString() == "grounds:menu/compass"
+            }
+        )
+    }
+
+    @Test
+    fun `empty results keep a separate clear button next to search`() {
+        val clear = DialogControl("Suche löschen", ClickEvent.runCommand("/reset"))
+        val search = DialogControl("Suchen", ClickEvent.runCommand("/search"))
+        val view =
+            GameDialogModel(
+                "Games",
+                emptyList(),
+                emptyList(),
+                section = "Keine Spiele gefunden",
+                search = search,
+                clearSearch = clear,
+            )
+        val body = GameDialog.render(view)
+        for (control in listOf(clear, search)) {
+            var line = 0
+            val hits = mutableSetOf<Int>()
+            for (child in body.children()) {
+                if (child == net.kyori.adventure.text.Component.newline()) line++
+                if (child.clickEvent() == control.action) hits.add(line)
+            }
+            assertEquals(setOf(9, 10), hits)
+        }
+        assertTrue(
+            GameDialog.render(view.copy(clearSearch = null)).children().none {
+                it.clickEvent() == clear.action
+            }
+        )
+    }
+
+    @Test
     fun `ten modes keep two highlights and four other games per page`() {
         assertEquals(listOf(0, 1, 2, 3, 4, 5), GameGrid.layout(10, 2, 0).cards.map { it.index })
         assertEquals(listOf(0, 1, 6, 7, 8, 9), GameGrid.layout(10, 2, 1).cards.map { it.index })
@@ -25,6 +71,12 @@ class GameGridTest {
                         search = search,
                     )
                 )
+            assertEquals(
+                1,
+                body.children().count {
+                    (it as? net.kyori.adventure.text.TextComponent)?.content() == "\uE092"
+                },
+            )
             assertTrue(body.children().any { it.clickEvent() == search.action })
             return body.children().count { it == net.kyori.adventure.text.Component.newline() }
         }
