@@ -91,7 +91,11 @@ internal enum class DialogArt(
     }
 }
 
-internal class DialogCanvas(height: Int, private val interactive: Boolean = true) {
+internal class DialogCanvas(
+    height: Int,
+    private val interactive: Boolean = true,
+    private val lineWidth: Int = CardGrid.WIDTH,
+) {
     private data class Draw(val x: Int, val advance: Int, val component: Component)
 
     private data class Hit(val rect: Rect, val action: ClickEvent<*>, val hover: Component?)
@@ -214,15 +218,15 @@ internal class DialogCanvas(height: Int, private val interactive: Boolean = true
             }
 
             // Reset the cursor and give every painted line the same net advance for centering.
-            body.move(CardGrid.WIDTH - cursor)
-            body.move(-CardGrid.WIDTH)
+            body.move(lineWidth - cursor)
+            body.move(-lineWidth)
             cursor = 0
             for ((x, advance, component) in line.art + line.labels) {
                 body.move(x - cursor)
                 body.append(component)
                 cursor = x + advance
             }
-            body.move(CardGrid.WIDTH - cursor)
+            body.move(lineWidth - cursor)
         }
         return body.build()
     }

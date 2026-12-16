@@ -10,9 +10,16 @@ class GameGridTest {
     fun `search panel uses the compass lens and leaves input to the native dialog`() {
         val body = GameDialog.searchPanel("Spiel suchen", "Spiel, Variante oder Kit")
         assertEquals(
-            7,
+            5,
             body.children().count { it == net.kyori.adventure.text.Component.newline() },
         )
+        val glyphs =
+            body.children().filterIsInstance<net.kyori.adventure.text.TextComponent>().map {
+                it.content()
+            }
+        for (code in 0xE130..0xE13A) assertTrue(code.toChar().toString() in glyphs)
+        assertEquals(GameDialog.SEARCH_WIDTH, 2 * GameDialog.SEARCH_BUTTON_WIDTH + 2)
+        assertEquals(GameDialog.SEARCH_WIDTH, 18 + 9 * glyphs.count { it == "\uE139" })
         assertTrue(body.children().none { it.clickEvent() != null })
         assertTrue(
             body.children().any {

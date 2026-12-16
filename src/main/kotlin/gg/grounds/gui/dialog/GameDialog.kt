@@ -20,18 +20,40 @@ object GameDialog {
             "battlegrounds",
         )
 
-    /** Native text input follows this panel so keyboard and clipboard handling stay client-side. */
+    const val SEARCH_WIDTH = 252
+    const val SEARCH_INPUT_WIDTH = SEARCH_WIDTH - 24
+    const val SEARCH_BUTTON_WIDTH = (SEARCH_WIDTH - 2) / 2
+
+    /**
+     * The six text lines end at y=54. Vanilla places the input at y=68..88 and the button row at
+     * y=98. Offset glyphs continue the frame to y=94.
+     */
     fun searchPanel(title: String, hint: String): Component {
-        val canvas = DialogCanvas(72, interactive = false)
+        val canvas = DialogCanvas(54, interactive = false, lineWidth = SEARCH_WIDTH)
         with(canvas) {
-            for (row in 0..2) {
+            val width = SEARCH_WIDTH
+            tile(Rect(3, 9, width - 6, 27), DialogArt.HEADER, DialogArt.HEADER_EDGE)
+            tile(Rect(9, 0, width - 18, 9), DialogArt.TOP, DialogArt.TOP_EDGE)
+            art(DialogArt.TOP_LEFT, 0, 0)
+            art(DialogArt.TOP_RIGHT, width - 9, 0)
+            for (row in 0..5) {
                 compass(0xE100 + row, 3, 36, 189)
-                compass(0xE100 + row, 192, 36, 189)
+                compass(0xE100 + row, width - 192, 36, 189)
             }
-            with(CardDialog) { canvas.frame(72, null) }
-            label(title, Rect(9, 3, 365, 32), DialogFont.HEADER)
-            compass(0xE092, 15, 45, 12)
-            label(hint, Rect(35, 45, 334, 18), DialogFont.HINT, muted, centered = false)
+            for (y in 9..45 step 9) {
+                art(DialogArt.LEFT, 0, y)
+                art(DialogArt.RIGHT, width - 3, y)
+            }
+            for (row in 0..3) {
+                compass(0xE130 + row * 2, 0, 45, 3)
+                compass(0xE131 + row * 2, width - 3, 45, 3)
+            }
+            compass(0xE138, 0, 45, 9)
+            for (x in 9 until width - 9 step 9) compass(0xE139, x, 45, 9)
+            compass(0xE13A, width - 9, 45, 9)
+            label(title, Rect(9, 3, width - 18, 32), DialogFont.HEADER)
+            compass(0xE092, 12, 45, 12)
+            label(hint, Rect(31, 45, width - 43, 18), DialogFont.HINT, muted, centered = false)
         }
         return canvas.render()
     }
