@@ -20,13 +20,20 @@ object GameDialog {
             "battlegrounds",
         )
 
-    fun render(model: GameDialogModel): Component {
+    fun render(model: GameDialogModel): Component = draw(model, false)
+
+    /** Same canvas and artwork as the live view, with inert targets and pending goal strips. */
+    fun loading(model: GameDialogModel): Component = draw(model, true)
+
+    private fun draw(model: GameDialogModel, loading: Boolean): Component {
         require(model.tabs.size <= 3 && model.controls.size <= 3)
         val header = model.detail
         val grid =
             if (header == null) GameGrid.layout(model.cards.size, model.featured, model.pageIndex)
             else GameGrid.detail(model.cards, model.kits, model.pageIndex)
-        val tabsTop = if (header == null) 36 else 117 + if (header.goal != null) 18 else 0
+        val pendingGoal = loading && header?.id in setOf("bedwars", "duel")
+        val tabsTop =
+            if (header == null) 36 else 117 + if (header.goal != null || pendingGoal) 18 else 0
         val statusTop = tabsTop + if (model.tabs.isNotEmpty() || header == null) 36 else 0
         val offset =
             (if (header == null) 0 else statusTop) +
@@ -39,7 +46,7 @@ object GameDialog {
             grid.cards.lastOrNull()?.let { it.y + it.height + offset + 9 } ?: (statusTop + 36)
         val pager = if (grid.pageCount > 1 && model.pagination != null) 27 else 0
         val height = footer + pager + (if (model.controls.isEmpty()) 0 else 27) + 9
-        val canvas = DialogCanvas(height)
+        val canvas = DialogCanvas(height, interactive = !loading)
         with(canvas) {
             // Paint every strip from the same line so no later strip can erase a tall panorama.
             for (row in 0 until (height - 45) / 9) {
@@ -50,7 +57,8 @@ object GameDialog {
             label(model.title, Rect(9, 3, 365, 32), DialogFont.HEADER)
             if (header != null) {
                 picture(header, Rect(6, 45, 372, 72), true)
-                header.goal?.let { goal(it, 6, 117, 372) }
+                if (pendingGoal) goalSkeleton(6, 117, 372)
+                else header.goal?.let { goal(it, 6, 117, 372) }
             }
             model.tabs.forEachIndexed { index, tab ->
                 val x = (384 - model.tabs.size * 100) / 2 + index * 100 + 6
@@ -113,8 +121,11 @@ object GameDialog {
             for (bounds in grid.cards) {
                 val card = model.cards[bounds.index]
                 val rect = Rect(bounds.x, bounds.y + offset, bounds.width, bounds.height)
-                if (header == null) picture(card, rect, false)
-                else choice(card, rect, model.kits, header.id)
+                if (header == null) {
+                    picture(card, rect, false)
+                    if (loading && bounds.index < model.featured)
+                        goalSkeleton(rect.x, rect.bottom - 18, rect.width)
+                } else choice(card, rect, model.kits, header.id)
                 val hint =
                     card.hover
                         ?: listOfNotNull(card.detail, card.play)
@@ -231,11 +242,25 @@ object GameDialog {
         )
     }
 
-    private fun DialogCanvas.goal(text: String, x: Int, y: Int, width: Int) {
+    private fun DialogCanvas.goalSkeleton(x: Int, y: Int, width: Int) {
+        goalBackground(x, y, width)
+        // Muted bars reserve the description, progress and XP without implying a value.
+        for ((start, tiles) in listOf(6 to 4, 48 to 3, (width - 42) to 4)) {
+            repeat(tiles) {
+                art(DialogArt.FILL, x + start + it * 9, y + 4, TextColor.color(0x786c77))
+            }
+        }
+    }
+
+    private fun DialogCanvas.goalBackground(x: Int, y: Int, width: Int) {
         if (width == 372) {
             compass(0xE084, x, y, 186)
             compass(0xE084, x + 186, y, 186)
         } else compass(0xE083, x, y, 183)
+    }
+
+    private fun DialogCanvas.goal(text: String, x: Int, y: Int, width: Int) {
+        goalBackground(x, y, width)
         val description = text.substringBefore("   ")
         val reward = text.substringAfter("   ", "")
         val rewardWidth = DialogFont.HINT.fit(reward, width / 2, false).runs.sumOf { it.advance }

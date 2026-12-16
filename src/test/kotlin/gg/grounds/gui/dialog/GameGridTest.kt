@@ -7,6 +7,31 @@ import net.kyori.adventure.text.event.ClickEvent
 
 class GameGridTest {
     @Test
+    fun `goal skeleton reserves the same lines as confirmed progress`() {
+        val join = ClickEvent.runCommand("/join")
+        val cards = List(6) { GameCard("bedwars", "BedWars", "Squads", action = join) }
+        val model =
+            GameDialogModel("Games", listOf(DialogTab("All", true)), cards, 2, section = "More")
+        for (detail in listOf(null, cards.first())) {
+            val view = model.copy(detail = detail)
+            val loading = GameDialog.loading(view)
+            val ready =
+                GameDialog.render(
+                    view.copy(
+                        detail = detail?.copy(goal = "Wins 0/2   +120 XP"),
+                        cards = cards.map { it.copy(goal = "Wins 0/2   +120 XP") },
+                    )
+                )
+            fun lines(body: net.kyori.adventure.text.Component) =
+                body.children().count { it == net.kyori.adventure.text.Component.newline() }
+            assertEquals(lines(ready), lines(loading))
+            assertTrue(ready.children().any { it.clickEvent() == join })
+            assertTrue(loading.children().none { it.clickEvent() != null })
+            assertTrue(loading.children().any { it.color()?.value() == 0x786c77 })
+        }
+    }
+
+    @Test
     fun `plain detail keeps a line of space between panorama and queue`() {
         val join = ClickEvent.runCommand("/join")
         val card = GameCard("getdown", "GetDown", action = join, play = "Play")

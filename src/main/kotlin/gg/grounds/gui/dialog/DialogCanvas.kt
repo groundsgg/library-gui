@@ -91,7 +91,7 @@ internal enum class DialogArt(
     }
 }
 
-internal class DialogCanvas(height: Int) {
+internal class DialogCanvas(height: Int, private val interactive: Boolean = true) {
     private data class Draw(val x: Int, val advance: Int, val component: Component)
 
     private data class Hit(val rect: Rect, val action: ClickEvent<*>, val hover: Component?)
@@ -179,7 +179,7 @@ internal class DialogCanvas(height: Int) {
     }
 
     fun hit(rect: Rect, action: ClickEvent<*>?, hover: Component? = null) {
-        if (action == null) return
+        if (!interactive || action == null) return
         check(rect.y % CardGrid.LINE_HEIGHT == 0 && rect.height % CardGrid.LINE_HEIGHT == 0)
         val hit = Hit(rect, action, hover)
         for (row in rect.y / CardGrid.LINE_HEIGHT until rect.bottom / CardGrid.LINE_HEIGHT) {
