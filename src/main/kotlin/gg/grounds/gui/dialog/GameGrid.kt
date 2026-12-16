@@ -14,6 +14,8 @@ data class GameDialogModel(
     val pagination: DialogPagination? = null,
     val controls: List<DialogControl> = emptyList(),
     val section: String? = null,
+    val search: DialogControl? = null,
+    val clearSearch: DialogControl? = null,
 )
 
 data class GameCard(
@@ -32,13 +34,13 @@ object GameGrid {
     fun layout(count: Int, featured: Int, page: Int): GridLayout {
         require(count >= 0 && featured in 0..2)
         val large = minOf(count, featured)
-        val capacity = if (large == 1) 5 else 6
-        val pages = 1 + (maxOf(0, count - capacity) + 5) / 6
+        val capacity = if (large > 0) 4 else 6
+        val pages = maxOf(1, (count - large + capacity - 1) / capacity)
         val current = page.coerceIn(0, pages - 1)
-        val first = if (current == 0) 0 else capacity + (current - 1) * 6
-        val highlights = if (current == 0) large else 0
+        val first = current * capacity
+        val highlights = large
         val cards =
-            List(minOf(count - first, if (current == 0) capacity else 6)) { slot ->
+            List(minOf(count - first, highlights + capacity)) { slot ->
                 if (slot < highlights)
                     CardBounds(slot, 6 + slot * 189, 81, if (highlights == 1) 372 else 183, 117)
                 else {
@@ -46,7 +48,7 @@ object GameGrid {
                     CardBounds(
                         first + slot,
                         6 + pos % 2 * 189,
-                        81 + (if (highlights > 0) 135 else 0) + pos / 2 * 63,
+                        81 + (if (highlights > 0) 135 else 18) + pos / 2 * 63,
                         183,
                         54,
                     )

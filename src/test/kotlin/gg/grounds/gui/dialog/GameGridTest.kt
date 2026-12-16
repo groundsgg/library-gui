@@ -7,6 +7,32 @@ import net.kyori.adventure.text.event.ClickEvent
 
 class GameGridTest {
     @Test
+    fun `ten modes keep two highlights and four other games per page`() {
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), GameGrid.layout(10, 2, 0).cards.map { it.index })
+        assertEquals(listOf(0, 1, 6, 7, 8, 9), GameGrid.layout(10, 2, 1).cards.map { it.index })
+        val search = DialogControl("Search", ClickEvent.runCommand("/find"))
+        val pager = DialogPagination("1/1", DialogControl("<", null), DialogControl(">", null))
+        fun height(n: Int): Int {
+            val body =
+                GameDialog.render(
+                    GameDialogModel(
+                        "Games",
+                        emptyList(),
+                        List(n) { GameCard("fallback", "Test") },
+                        minOf(n, 2),
+                        pagination = pager,
+                        section = "More",
+                        search = search,
+                    )
+                )
+            assertTrue(body.children().any { it.clickEvent() == search.action })
+            return body.children().count { it == net.kyori.adventure.text.Component.newline() }
+        }
+        assertEquals(height(10), height(0))
+        assertEquals(height(10), height(3))
+    }
+
+    @Test
     fun `goal skeleton reserves the same lines as confirmed progress`() {
         val join = ClickEvent.runCommand("/join")
         val cards = List(6) { GameCard("bedwars", "BedWars", "Squads", action = join) }
@@ -48,7 +74,7 @@ class GameGridTest {
     }
 
     @Test
-    fun `section rule follows the translated label and only appears below featured cards`() {
+    fun `section rule follows the translated label and stays visible across pages and filters`() {
         val model =
             GameDialogModel(
                 "Games",
@@ -66,16 +92,21 @@ class GameGridTest {
         assertTrue(strokes > 0)
         assertEquals(strokes, count(model, 0xdddddd))
         assertTrue(count(model.copy(section = "More"), 0xa4a4a4) > strokes)
-        assertEquals(0, count(model.copy(pageIndex = 1), 0xa4a4a4))
-        assertEquals(0, count(model.copy(featured = 0), 0xa4a4a4))
+        assertEquals(strokes, count(model.copy(pageIndex = 1), 0xa4a4a4))
+        assertEquals(strokes, count(model.copy(featured = 0), 0xa4a4a4))
     }
 
     @Test
-    fun `every card occurs once across nonoverlapping pages`() {
-        for (featured in 0..2) for (count in listOf(0, 1, 5, 6, 7, 12)) {
+    fun `featured cards stay pinned while other cards occur once`() {
+        for (featured in 0..2) for (count in listOf(0, 1, 5, 6, 7, 10, 12)) {
             val first = GameGrid.layout(count, featured, 0)
             val pages = List(first.pageCount) { GameGrid.layout(count, featured, it) }
-            assertEquals((0 until count).toList(), pages.flatMap { it.cards }.map { it.index })
+            val pinned = minOf(count, featured)
+            for (page in pages) assertEquals(first.cards.take(pinned), page.cards.take(pinned))
+            assertEquals(
+                (pinned until count).toList(),
+                pages.flatMap { it.cards.drop(pinned) }.map { it.index },
+            )
             assertEquals(minOf(count, if (featured == 1) 5 else 6), first.cards.size)
             for (page in pages) {
                 assertTrue(count == 0 || page.cards.isNotEmpty())

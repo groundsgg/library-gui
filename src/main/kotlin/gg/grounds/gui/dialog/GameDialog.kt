@@ -43,8 +43,10 @@ object GameDialog {
                     else -> 0
                 }
         val footer =
-            grid.cards.lastOrNull()?.let { it.y + it.height + offset + 9 } ?: (statusTop + 36)
-        val pager = if (grid.pageCount > 1 && model.pagination != null) 27 else 0
+            if (header == null && model.pagination != null) 342 + offset
+            else grid.cards.lastOrNull()?.let { it.y + it.height + offset + 9 } ?: (statusTop + 36)
+        val pager =
+            if (model.pagination != null && (header == null || grid.pageCount > 1)) 27 else 0
         val height = footer + pager + (if (model.controls.isEmpty()) 0 else 27) + 9
         val canvas = DialogCanvas(height, interactive = !loading)
         with(canvas) {
@@ -87,14 +89,34 @@ object GameDialog {
             model.status?.let {
                 label(it, Rect(7, statusTop, 370, 18), DialogFont.HINT, muted, centered = false)
             }
-            if (
-                header == null &&
-                    grid.pageIndex == 0 &&
-                    model.featured > 0 &&
-                    model.cards.size > model.featured
-            ) {
+            if (header == null) {
+                val top = (if (model.featured > 0) 198 else 81) + offset
+                model.search?.let { control ->
+                    val target = Rect(300, top, 78, 18)
+                    label(control.label, target.inset(14, 0, 0, 0), DialogFont.HINT, ink, true)
+                    // Draw a small lens using the menu font's square dot.
+                    for ((dy, row) in
+                        listOf(" ### ", "#   #", "#   #", "#   #", " ### #", "      #")
+                            .withIndex()) {
+                        for ((dx, pixel) in row.withIndex()) if (pixel == '#')
+                            label(
+                                ".",
+                                Rect(301 + dx * 2, top + 3 + dy * 2, 3, 2),
+                                DialogFont.HINT,
+                                muted,
+                                true,
+                            )
+                    }
+                    hit(target, control.action)
+                }
                 model.section?.let {
-                    val band = Rect(6, 198 + offset, 372, 18)
+                    model.clearSearch?.let { clear ->
+                        val back = Rect(6, top, 64, 18)
+                        label(clear.label, back, DialogFont.HINT, ink, true)
+                        hit(back, clear.action)
+                    }
+                    val left = if (model.clearSearch == null) 6 else 76
+                    val band = Rect(left, top, (if (model.search == null) 378 else 294) - left, 18)
                     label(it, band, DialogFont.HINT, muted, centered = false)
                     val start = band.x + DialogFont.HINT.fit(it, band.width, false).ink.width + 6
                     // The pinned Vanilla underscore is a continuous 5x1 stroke. Overlap the
