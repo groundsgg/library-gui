@@ -4,11 +4,13 @@ import gg.grounds.gui.layout.Rect
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.ShadowColor
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
 
+private val CAPTION_SHADOW = ShadowColor.shadowColor(0xE5100B15.toInt())
 private val ART_FONT = Key.key("grounds", "menu/art")
 private val SELECTOR_FONT = Key.key("grounds", "menu/selector")
 private val CURRENT_ART_FONT = Key.key("grounds", "menu/current_art")
@@ -47,6 +49,7 @@ internal enum class DialogArt(
     TAB_SQUARE(0xF680, 28, 28),
     TAB_SQUARE_SELECTED(0xF690, 28, 28),
     CONTROL(0xF2B0, 96, 18),
+    KIT_LEAVE(0xE00B, 80, 15, Key.key("grounds", "menu/outline")),
     CHECK(0xE200, 6, 7, CURRENT_ART_FONT),
     TICKET(0xE020, 183, 36, SELECTOR_FONT),
     CURRENT_TICKET(0xE030, 183, 36, SELECTOR_FONT),
@@ -60,6 +63,8 @@ internal enum class DialogArt(
     TICKET_SEAL(0xE0B0, 16, 16, SELECTOR_FONT),
     CLOCK(0xE000, 20, 20, SELECTOR_FONT),
     GLOBE(0xE010, 20, 20, SELECTOR_FONT),
+    NAV_SOCIAL(0xE180, 20, 20, CURRENT_ART_FONT),
+    NAV_GAMEPLAY(0xE1B0, 20, 20, CURRENT_ART_FONT),
     NAV_GENERAL(0xE160, 20, 20, CURRENT_ART_FONT),
     NAV_REGION(0xE170, 20, 20, CURRENT_ART_FONT),
     CARD_GENERAL(0xE000, 24, 24, CURRENT_ART_FONT),
@@ -87,10 +92,15 @@ internal enum class DialogArt(
     }
 }
 
-internal class DialogCanvas(height: Int) {
+internal class DialogCanvas(
+    height: Int,
+    private val interactive: Boolean = true,
+    private val lineWidth: Int = CardGrid.WIDTH,
+    private val horizontalPadding: Int = 0,
+) {
     private data class Draw(val x: Int, val advance: Int, val component: Component)
 
-    private data class Hit(val rect: Rect, val action: ClickEvent<*>)
+    private data class Hit(val rect: Rect, val action: ClickEvent<*>, val hover: Component?)
 
     private class Line {
         val art = mutableListOf<Draw>()
@@ -104,6 +114,29 @@ internal class DialogCanvas(height: Int) {
         val dy = y % CardGrid.LINE_HEIGHT
         lines[y / CardGrid.LINE_HEIGHT].art +=
             Draw(x, sprite.width + 1, sprite.component(dy, color))
+    }
+
+    /** Three fixed advances. The pack animates their brightness locally, without another packet. */
+    fun queueDots(x: Int, y: Int) {
+        require(y % CardGrid.LINE_HEIGHT == 0)
+        repeat(3) { i ->
+            val dot =
+                Component.text((0xE008 + i).toChar())
+                    .font(Key.key("grounds", "menu/outline"))
+                    .color(NamedTextColor.WHITE)
+                    .shadowColor(ShadowColor.none())
+            lines[y / CardGrid.LINE_HEIGHT].art += Draw(x + 6 * i, 4, dot)
+        }
+    }
+
+    fun compass(code: Int, x: Int, y: Int, width: Int, tint: TextColor = NamedTextColor.WHITE) {
+        require(y % CardGrid.LINE_HEIGHT == 0)
+        val component =
+            Component.text(code.toChar())
+                .font(Key.key("grounds", "menu/compass"))
+                .color(tint)
+                .shadowColor(ShadowColor.none())
+        lines[y / CardGrid.LINE_HEIGHT].art += Draw(x, width + 1, component)
     }
 
     fun tile(rect: Rect, tile: DialogArt, edge: DialogArt) {
@@ -127,6 +160,7 @@ internal class DialogCanvas(height: Int) {
         color: TextColor = NamedTextColor.WHITE,
         bold: Boolean = false,
         centered: Boolean = true,
+        shadow: Boolean = false,
     ) {
         val text = font.fit(value, rect.width, bold)
         if (text.runs.isEmpty()) return
@@ -139,17 +173,34 @@ internal class DialogCanvas(height: Int) {
                 Component.text(content)
                     .font(font.key(dy, vanilla))
                     .color(color)
-                    .shadowColor(ShadowColor.none())
+                    .shadowColor(if (shadow) CAPTION_SHADOW else ShadowColor.none())
                     .decoration(TextDecoration.BOLD, bold)
             lines[y / CardGrid.LINE_HEIGHT].labels += Draw(cursor, advance, run)
             cursor += advance
         }
     }
 
-    fun hit(rect: Rect, action: ClickEvent<*>?) {
-        if (action == null) return
+    /**
+     * Double-size Vanilla ASCII for short featured names. Keep the measured font for other scripts.
+     */
+    fun featuredTitle(value: String, x: Int, y: Int, width: Int): Boolean {
+        if (value.isEmpty() || value.any { it !in 'A'..'Z' && it !in 'a'..'z' }) return false
+        val advance = DialogFont.HINT.fit(value, 384, false).runs.sumOf { it.advance } * 2
+        if (advance > width || y % 9 != 0) return false
+        val text =
+            Component.text(value)
+                .font(Key.key("grounds", "menu/compass_title"))
+                .color(NamedTextColor.WHITE)
+                .shadowColor(CAPTION_SHADOW)
+                .decorate(TextDecoration.BOLD)
+        lines[y / 9].labels += Draw(x, advance, text)
+        return true
+    }
+
+    fun hit(rect: Rect, action: ClickEvent<*>?, hover: Component? = null) {
+        if (!interactive || action == null) return
         check(rect.y % CardGrid.LINE_HEIGHT == 0 && rect.height % CardGrid.LINE_HEIGHT == 0)
-        val hit = Hit(rect, action)
+        val hit = Hit(rect, action, hover)
         for (row in rect.y / CardGrid.LINE_HEIGHT until rect.bottom / CardGrid.LINE_HEIGHT) {
             lines[row].hits += hit
         }
@@ -159,11 +210,11 @@ internal class DialogCanvas(height: Int) {
         val body = Component.text()
         for ((index, line) in lines.withIndex()) {
             if (index > 0) body.append(Component.newline())
-            var cursor = 0
+            var cursor = -horizontalPadding
 
             // Minecraft tests each line's invisible 9px bitmap strips from left to right.
             // Art and labels carry no events, so the pixels they paint cannot claim another hit.
-            for ((rect, action) in line.hits.sortedBy { it.rect.x }) {
+            for ((rect, action, hover) in line.hits.sortedBy { it.rect.x }) {
                 check(rect.x >= cursor) { "Dialog hit areas must not overlap" }
                 body.move(rect.x - cursor)
                 for (bit in 0..8) {
@@ -174,6 +225,7 @@ internal class DialogCanvas(height: Int) {
                             .color(NamedTextColor.WHITE)
                             .shadowColor(ShadowColor.none())
                             .clickEvent(action)
+                            .hoverEvent(hover?.let { HoverEvent.showText(it) })
                     )
                     body.move(-1)
                 }
@@ -181,15 +233,15 @@ internal class DialogCanvas(height: Int) {
             }
 
             // Reset the cursor and give every painted line the same net advance for centering.
-            body.move(CardGrid.WIDTH - cursor)
-            body.move(-CardGrid.WIDTH)
-            cursor = 0
+            body.move(lineWidth + horizontalPadding - cursor)
+            body.move(-(lineWidth + 2 * horizontalPadding))
+            cursor = -horizontalPadding
             for ((x, advance, component) in line.art + line.labels) {
                 body.move(x - cursor)
                 body.append(component)
                 cursor = x + advance
             }
-            body.move(CardGrid.WIDTH - cursor)
+            body.move(lineWidth + horizontalPadding - cursor)
         }
         return body.build()
     }

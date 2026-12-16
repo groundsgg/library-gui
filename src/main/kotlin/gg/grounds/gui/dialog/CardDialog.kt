@@ -70,8 +70,8 @@ object CardDialog {
     private val INK = TextColor.color(0x101010)
     private val MUTED = TextColor.color(0x333333)
     private val DISABLED = TextColor.color(0x505050)
-    private val BUTTON_TINT = TextColor.color(0xDADADA)
-    private val BUTTON_TEXT = TextColor.color(0xF3F0EA)
+    internal val BUTTON_TINT = TextColor.color(0xDADADA)
+    internal val BUTTON_TEXT = TextColor.color(0xF3F0EA)
 
     fun render(model: DialogModel): Component {
         require(model.tabs.size <= 2) { "Card dialogs support up to two tabs" }
@@ -149,11 +149,11 @@ object CardDialog {
         return canvas.render()
     }
 
-    private fun DialogCanvas.frame(height: Int, tabs: Boolean) {
+    internal fun DialogCanvas.frame(height: Int, tabs: Boolean?) {
         tile(Rect(3, LINE, FRAME_WIDTH - 6, 27), DialogArt.HEADER, DialogArt.HEADER_EDGE)
-        if (tabs) {
+        if (tabs == true) {
             tile(Rect(0, 36, FRAME_WIDTH, 72), DialogArt.NAVIGATION, DialogArt.NAVIGATION_EDGE)
-        } else {
+        } else if (tabs == false) {
             tile(Rect(0, 36, FRAME_WIDTH, 72), DialogArt.FILL, DialogArt.FILL_EDGE)
         }
         tile(Rect(9, 0, FRAME_WIDTH - 18, LINE), DialogArt.TOP, DialogArt.TOP_EDGE)
@@ -319,7 +319,7 @@ object CardDialog {
         retry?.let { control(it, WIDTH / 2 - 48, y + 18) }
     }
 
-    private fun DialogCanvas.pagination(y: Int, grid: GridLayout, pagination: DialogPagination) {
+    internal fun DialogCanvas.pagination(y: Int, grid: GridLayout, pagination: DialogPagination) {
         val previous =
             pagination.previous.copy(
                 action = pagination.previous.action.takeIf { grid.pageIndex > 0 }
@@ -339,18 +339,20 @@ object CardDialog {
         return Rect(x, y + (rowHeight - face.height + 1) / 2, face.width, face.height)
     }
 
-    private fun DialogCanvas.control(
+    internal fun DialogCanvas.control(
         control: DialogControl,
         x: Int,
         y: Int,
         rowHeight: Int = DialogArt.CONTROL.height,
+        labelOffset: Int = 0,
+        faceOffset: Int = 0,
     ) {
-        val rect = controlFace(x, y, rowHeight)
+        val rect = controlFace(x, y, rowHeight).offset(0, faceOffset)
         val enabled = control.action != null
         if (enabled) art(DialogArt.CONTROL, x, rect.y, BUTTON_TINT)
         label(
             control.label,
-            rect.inset(6, 0, 6, 0),
+            rect.inset(6, 0, 6, 0).offset(0, labelOffset),
             DialogFont.LABEL,
             if (enabled) BUTTON_TEXT else DISABLED,
         )
