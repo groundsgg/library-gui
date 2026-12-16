@@ -60,6 +60,7 @@ object GameDialog {
             // Button text starts six pixels below the top. Cover the native face, including
             // five pixels on either side. The body clip ends exactly at the button bottom.
             for (x in -5..width - 2 step 9) compass(0xE155, x, 0, 9)
+            // The 18 px face starts one pixel inside the native 20 px target.
             compass(0xE156, 0, 0, width, CardDialog.BUTTON_TINT)
             label(text, Rect(6, 0, width - 12, 9), DialogFont.LABEL, CardDialog.BUTTON_TEXT)
         }
@@ -104,32 +105,35 @@ object GameDialog {
     private fun draw(model: GameDialogModel, loading: Boolean): Component {
         require(model.tabs.size <= 3 && model.controls.size <= 3)
         val header = model.detail
+        val cold = loading && header == null && model.cards.isEmpty()
         val grid =
-            if (header == null) GameGrid.layout(model.cards.size, model.featured, model.pageIndex)
+            if (cold) GameGrid.layout(6, 2, 0)
+            else if (header == null)
+                GameGrid.layout(model.cards.size, model.featured, model.pageIndex)
             else GameGrid.detail(model.cards, model.kits, model.pageIndex)
         val pendingGoal = (loading || model.pendingGoals) && header?.id in setOf("bedwars", "duel")
         val overviewPager = header == null && grid.pageCount > 1 && model.pagination != null
         val separatePager = overviewPager && model.clearSearch != null
-        val cold = loading && header == null && model.cards.isEmpty()
         val standaloneStatus = header == null && model.search == null && model.cards.isEmpty()
         val tabsTop =
             if (header == null) 36 else 117 + if (header.goal != null || pendingGoal) 18 else 0
         val statusTop =
             if (standaloneStatus) 54
             else tabsTop + if (model.tabs.isNotEmpty() || header == null) 36 else 0
+        val statusHeight = if (header != null) 27 else 18
         val offset =
             (if (header == null) 0 else statusTop) +
                 when {
-                    model.status != null -> 18
+                    model.status != null -> statusHeight
                     header != null && model.tabs.isEmpty() -> CardGrid.LINE_HEIGHT
                     else -> 0
                 }
-        val sectionY = (if (model.featured > 0) 198 else 81) + offset
+        val sectionY = GameGrid.sectionTop(model.featured) + offset
         val belowSection = if (separatePager) 27 else 0
         val lastBottom = grid.cards.lastOrNull()?.let { it.y + it.height + offset + belowSection }
         val footer =
             when {
-                cold -> 342
+                cold -> grid.bodyHeight - 9
                 standaloneStatus -> statusTop + 36
                 header == null && model.search != null ->
                     maxOf(sectionY + 27, (lastBottom ?: 0) + 9)
@@ -141,13 +145,16 @@ object GameDialog {
         with(canvas) {
             // Paint every strip from the same line so no later strip can erase a tall panorama.
             for (row in 0 until (height - 45) / 9) {
-                compass(0xE100 + row, 3, 36, 189)
-                compass(0xE100 + row, 192, 36, 189)
+                // The pack has 40 strip offsets. A queue footer can add another line.
+                val strip = minOf(row, 39)
+                val origin = 36 + (row - strip) * 9
+                compass(0xE100 + strip, 3, origin, 189)
+                compass(0xE100 + strip, 192, origin, 189)
             }
             with(CardDialog) { canvas.frame(height, null) }
             label(model.title, Rect(9, 3, 365, 32), DialogFont.HEADER)
             if (cold) {
-                for (slot in GameGrid.layout(6, 2, 0).cards) {
+                for (slot in grid.cards) {
                     for (dy in 0 until slot.height step 9) {
                         for (dx in 0 until 180 step 9) {
                             val bar =
@@ -196,10 +203,12 @@ object GameDialog {
                 if (standaloneStatus) {
                     compass(if (loading) 0xE092 else 0xE0B3, 12, statusTop, if (loading) 12 else 15)
                 }
-                val start = if (standaloneStatus) 36 else 7
+                val waiting = model.queueChoice != null && header != null
+                if (waiting) queueDots(8, statusTop + 9)
+                val start = if (standaloneStatus) 36 else if (waiting) 30 else 7
                 label(
                     it.replace("…", "..."),
-                    Rect(start, statusTop, 377 - start, 18),
+                    Rect(start, statusTop, 377 - start, statusHeight),
                     DialogFont.HINT,
                     muted,
                     centered = false,
@@ -241,7 +250,7 @@ object GameDialog {
                 }
                 model.section?.let {
                     model.clearSearch?.let { clear ->
-                        with(CardDialog) { canvas.control(clear, 198, top, 18) }
+                        with(CardDialog) { canvas.control(clear, 198, top, 18, labelOffset = 1) }
                     }
                     val end =
                         when {
@@ -274,10 +283,20 @@ object GameDialog {
                     }
                 }
             }
-            for (bounds in grid.cards) {
+            for (bounds in grid.cards.takeUnless { cold }.orEmpty()) {
                 val card = model.cards[bounds.index]
                 val shift = if (bounds.index >= model.featured) belowSection else 0
                 val rect = Rect(bounds.x, bounds.y + offset + shift, bounds.width, bounds.height)
+                val leave = header != null && model.queueChoice == card.id && card.action != null
+                val button =
+                    if (leave)
+                        Rect(
+                            if (model.kits) rect.x + 31 else rect.right - 103,
+                            rect.y + if (model.kits) 18 else 9,
+                            if (model.kits) DialogArt.KIT_LEAVE.width else 96,
+                            18,
+                        )
+                    else null
                 if (header == null) {
                     picture(card, rect, false)
                     if (
@@ -286,7 +305,15 @@ object GameDialog {
                             card.goal == null
                     )
                         goalSkeleton(rect.x, rect.bottom - 18, rect.width)
-                } else choice(card, rect, model.kits, header.id, card.id == model.matchedChoice)
+                } else
+                    choice(
+                        card,
+                        rect,
+                        model.kits,
+                        header.id,
+                        card.id == model.matchedChoice,
+                        button,
+                    )
                 val hint =
                     card.hover
                         ?: listOfNotNull(card.detail, card.play)
@@ -304,7 +331,7 @@ object GameDialog {
                                     .append(Component.text(hint, TextColor.color(0xffffff)))
                         }
                         .build()
-                hit(rect, card.action, tip)
+                if (button != null) hit(button, card.action) else hit(rect, card.action, tip)
             }
             with(CardDialog) {
                 if (pager > 0) canvas.pagination(footer, grid, requireNotNull(model.pagination))
@@ -313,6 +340,7 @@ object GameDialog {
                         control,
                         (384 - model.controls.size * 108) / 2 + 6 + index * 108,
                         footer + pager,
+                        labelOffset = 1,
                     )
                 }
             }
@@ -382,10 +410,18 @@ object GameDialog {
         val left = if (small) 39 else 48
         val bottom = rect.bottom - if (featured) 23 else 5
         val width = rect.width - left - 4
-        if (!header && (!featured || !featuredTitle(card.title, rect.x + left, rect.y + 63, width)))
+        if (
+            (!header && !featured) ||
+                !featuredTitle(
+                    card.title,
+                    rect.x + left,
+                    if (header) rect.y + 27 else rect.y + 63,
+                    width,
+                )
+        )
             label(
                 card.title,
-                Rect(rect.x + left, bottom - 30, width, 16),
+                Rect(rect.x + left, if (header) rect.y + 27 else bottom - 30, width, 16),
                 if (DialogFont.HEADER.fit(card.title, 384, true).ink.width <= width)
                     DialogFont.HEADER
                 else DialogFont.LABEL,
@@ -397,9 +433,9 @@ object GameDialog {
             card.detail,
             Rect(
                 rect.x + left,
-                if (header) rect.y + 26 else bottom - 13,
+                if (header) rect.y + 46 else bottom - 13,
                 width,
-                if (header) 36 else 13,
+                if (header) 18 else 13,
             ),
             DialogFont.HINT,
             TextColor.color(0xffeed9),
@@ -467,10 +503,31 @@ object GameDialog {
         kits: Boolean,
         mode: String,
         matched: Boolean,
+        leave: Rect?,
     ) {
-        tile(rect, DialogArt.CARD, DialogArt.CARD_EDGE)
-        if (matched) {
-            for (dy in 0..18 step 9) art(DialogArt.FILL_EDGE, rect.x + 1, rect.y + dy + 2, gold)
+        val kit = card.id.lowercase().substringAfterLast(':')
+        val tint =
+            if (card.action == null && !matched) TextColor.color(0x989898)
+            else net.kyori.adventure.text.format.NamedTextColor.WHITE
+        if (kits) {
+            val index =
+                listOf("vanilla", "uhc", "pot", "netherite", "smp", "sword", "axe", "bow", "mace")
+                    .indexOf(kit)
+                    .coerceAtLeast(0)
+            compass(
+                if (rect.width == 183) 0xE209 else 0xE200 + index,
+                rect.x,
+                rect.y,
+                rect.width,
+                tint,
+            )
+        } else {
+            val index =
+                listOf("duel", "bedwars", "getdown", "keystone", "survivalgames")
+                    .indexOf(mode)
+                    .coerceAtLeast(0)
+            compass(0xE210 + index * 2, rect.x, rect.y, 186, tint)
+            compass(0xE211 + index * 2, rect.x + 186, rect.y, 186, tint)
         }
         // Bitmap advance uses the rightmost opaque column of each 16px Vanilla texture.
         val (code, widthPx) =
@@ -481,7 +538,7 @@ object GameDialog {
                 !kits && mode == "survivalgames" -> 0xE0B2 to 15
                 !kits -> 0xE0A1 to 16
                 else ->
-                    when (card.id.lowercase().substringAfterLast(':')) {
+                    when (kit) {
                         "vanilla" -> 0xE0A9 to 16
                         "uhc" -> 0xE0A2 to 14
                         "pot",
@@ -494,32 +551,53 @@ object GameDialog {
                         else -> 0xE0A1 to 16
                     }
             }
-        if (code == 0xE0A3) compass(0xE0AA, rect.x + 5, rect.y + 9, 12, TextColor.color(0xe83e63))
-        compass(code, rect.x + 5, rect.y + 9, widthPx)
-        val width = rect.width - 29 - if (!kits && card.play != null) 104 else 0
+        val iconX = rect.x + 8
+        if (code == 0xE0A3) compass(0xE0AA, iconX, rect.y + 9, 12, TextColor.color(0xe83e63))
+        compass(code, iconX, rect.y + 9, widthPx)
+        val subtitle =
+            if (kits && leave != null) "" else if (kits) card.play ?: card.detail else card.detail
+        val width = rect.width - 35 - if (!kits && card.play != null) 104 else 0
         label(
             card.title,
-            Rect(rect.x + 26, rect.y + 3, width, 14),
+            Rect(
+                rect.x + 31,
+                rect.y +
+                    when {
+                        kits && leave != null -> 2
+                        subtitle.isBlank() -> 11
+                        else -> 4
+                    },
+                width,
+                14,
+            ),
             DialogFont.LABEL,
-            ink,
+            if (matched) gold else TextColor.color(0xffffff),
             true,
             false,
         )
         label(
-            if (kits) card.play ?: card.detail else card.detail,
-            Rect(rect.x + 26, rect.y + 17, width, 13),
+            subtitle,
+            Rect(rect.x + 31, rect.y + 18, width, 13),
             DialogFont.HINT,
-            muted,
+            TextColor.color(0xffeed9),
             centered = false,
         )
-        if (!kits && card.play != null) {
-            val face = Rect(rect.right - 103, rect.y + 7, 96, 18)
-            if (card.action != null) art(DialogArt.CONTROL, face.x, face.y, CardDialog.BUTTON_TINT)
+        if ((!kits || leave != null) && card.play != null) {
+            val face =
+                leave?.let { if (kits) it.copy(height = DialogArt.KIT_LEAVE.height) else it }
+                    ?: Rect(rect.right - 103, rect.y + 9, 96, 18)
+            if (card.action != null)
+                art(
+                    if (kits) DialogArt.KIT_LEAVE else DialogArt.CONTROL,
+                    face.x,
+                    face.y,
+                    CardDialog.BUTTON_TINT,
+                )
             label(
                 card.play,
-                face.inset(3, 0, 3, 0),
+                face.inset(3, 0, 3, 0).offset(0, if (kits) 0 else 1),
                 DialogFont.LABEL,
-                if (card.action == null) muted else CardDialog.BUTTON_TEXT,
+                if (card.action == null) gold else CardDialog.BUTTON_TEXT,
             )
         }
     }

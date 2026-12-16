@@ -147,6 +147,31 @@ class GameGridTest {
     }
 
     @Test
+    fun `section leaves one clear line between navigation and each adjacent card row`() {
+        for (featured in 0..2) for (page in 0..1) {
+            val grid = GameGrid.layout(10, featured, page)
+            val top = GameGrid.sectionTop(featured)
+            if (featured > 0) {
+                val card = grid.cards.first()
+                assertEquals(9, top - card.y - card.height)
+            }
+            assertEquals(9, grid.cards[featured].y - top - 18)
+        }
+        val cold = GameDialogModel("Games", emptyList(), emptyList(), status = "Loading")
+        val full =
+            cold.copy(
+                cards = List(6) { GameCard("fallback", "Game") },
+                featured = 2,
+                status = null,
+                section = "More",
+                search = DialogControl("Search", null),
+            )
+        fun lines(c: net.kyori.adventure.text.Component) =
+            c.children().count { it == net.kyori.adventure.text.Component.newline() }
+        assertEquals(lines(GameDialog.render(full)), lines(GameDialog.loading(cold)))
+    }
+
+    @Test
     fun `ten modes keep two highlights and four other games per page`() {
         assertEquals(listOf(0, 1, 2, 3, 4, 5), GameGrid.layout(10, 2, 0).cards.map { it.index })
         assertEquals(listOf(0, 1, 6, 7, 8, 9), GameGrid.layout(10, 2, 1).cards.map { it.index })
@@ -178,6 +203,95 @@ class GameGridTest {
         assertTrue(height(3) < height(10))
         assertEquals(372, GameGrid.layout(1, 0, 0).cards.single().width)
         assertEquals(372, GameGrid.layout(1, 1, 0).cards.single().width)
+    }
+
+    @Test
+    fun `queued overview uses registered background strips and one distinct leave action`() {
+        val leave = ClickEvent.runCommand("/leave")
+        val model =
+            GameDialogModel(
+                "Games",
+                emptyList(),
+                List(10) { GameCard("duel", "Duels") },
+                featured = 2,
+                status = "Waiting",
+                section = "More",
+                search = DialogControl("Search", null),
+                controls = listOf(DialogControl("Leave", leave)),
+            )
+        val body = GameDialog.render(model)
+        assertTrue(body.children().any { it.clickEvent() == leave })
+        assertTrue(
+            body.children().none {
+                (it as? net.kyori.adventure.text.TextComponent)?.content() == "\uE128"
+            }
+        )
+        val kits =
+            listOf("vanilla", "uhc", "pot", "netherite", "smp", "sword", "axe", "bow", "mace").map {
+                GameCard(it, it)
+            }
+        val detail =
+            GameDialog.render(
+                model.copy(
+                    cards = kits,
+                    featured = 0,
+                    kits = true,
+                    detail = GameCard("duel", "Duels"),
+                    matchedChoice = "bow",
+                )
+            )
+        for (code in 0xE200..0xE208) assertEquals(
+            1,
+            detail.children().count {
+                (it as? net.kyori.adventure.text.TextComponent)?.content() ==
+                    code.toChar().toString()
+            },
+        )
+        assertTrue(detail.children().all { it.clickEvent() == null || it.clickEvent() == leave })
+    }
+
+    @Test
+    fun `queue pulse does not extend the leave target beyond the button`() {
+        val leave = ClickEvent.runCommand("/leave")
+        for (kits in listOf(false, true)) {
+            val card = GameCard("bow", "Bow", "Queued", action = leave, play = "Leave")
+            val model =
+                GameDialogModel(
+                    "Game",
+                    emptyList(),
+                    listOf(card),
+                    detail = GameCard("duel", "Duels"),
+                    kits = kits,
+                    status = "Waiting",
+                    queueChoice = "bow",
+                    matchedChoice = "bow",
+                )
+            val body = GameDialog.render(model)
+            val components =
+                body.children().filterIsInstance<net.kyori.adventure.text.TextComponent>()
+            for (code in 0xE008..0xE00A) assertEquals(
+                1,
+                components.count {
+                    it.content() == code.toChar().toString() && it.clickEvent() == null
+                },
+            )
+            val hits = components.filter { it.clickEvent() == leave }
+            assertEquals(4, hits.size)
+            assertTrue(hits.all { it.hoverEvent() == null })
+            assertEquals(
+                1,
+                components.count {
+                    if (kits) it.content() == "\uE00B"
+                    else it.content().singleOrNull()?.code in 0xF2B0..0xF2B8
+                },
+            )
+            assertTrue(
+                components.none {
+                    it.content().singleOrNull()?.code in 0xE7F0..0xE7F8 &&
+                        it.color()?.value() == 0xffdc67
+                }
+            )
+        }
     }
 
     @Test
@@ -237,7 +351,7 @@ class GameGridTest {
                 .count { it == net.kyori.adventure.text.Component.newline() }
         assertEquals(14, firstHit(model))
         assertEquals(16, firstHit(model.copy(detail = card.copy(goal = "Rounds"))))
-        assertEquals(15, firstHit(model.copy(status = "Offline")))
+        assertEquals(16, firstHit(model.copy(status = "Offline")))
         assertEquals(17, firstHit(model.copy(tabs = listOf(DialogTab("All", true)))))
     }
 

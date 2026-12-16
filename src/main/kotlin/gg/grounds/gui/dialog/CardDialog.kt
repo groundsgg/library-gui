@@ -344,13 +344,14 @@ object CardDialog {
         x: Int,
         y: Int,
         rowHeight: Int = DialogArt.CONTROL.height,
+        labelOffset: Int = 0,
     ) {
         val rect = controlFace(x, y, rowHeight)
         val enabled = control.action != null
         if (enabled) art(DialogArt.CONTROL, x, rect.y, BUTTON_TINT)
         label(
             control.label,
-            rect.inset(6, 0, 6, 0),
+            rect.inset(6, 0, 6, 0).offset(0, labelOffset),
             DialogFont.LABEL,
             if (enabled) BUTTON_TEXT else DISABLED,
         )

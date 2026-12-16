@@ -18,6 +18,7 @@ data class GameDialogModel(
     val clearSearch: DialogControl? = null,
     val pendingGoals: Boolean = false,
     val matchedChoice: String? = null,
+    val queueChoice: String? = null,
 )
 
 data class GameCard(
@@ -33,6 +34,15 @@ data class GameCard(
 
 /** Coordinates use whole nine-pixel dialog lines for all clickable regions. */
 object GameGrid {
+    private const val TOP = 81
+    private const val FEATURE_HEIGHT = 117
+    private const val SECTION_GAP = CardGrid.LINE_HEIGHT
+
+    internal fun sectionTop(featured: Int) =
+        TOP + if (featured > 0) FEATURE_HEIGHT + SECTION_GAP else 0
+
+    private fun listTop(featured: Int) = sectionTop(featured) + 18 + SECTION_GAP
+
     fun layout(count: Int, featured: Int, page: Int): GridLayout {
         require(count >= 0 && featured in 0..2)
         val large = minOf(count, featured)
@@ -43,15 +53,21 @@ object GameGrid {
         val highlights = large
         val cards =
             List(minOf(count - first, highlights + capacity)) { slot ->
-                if (count == 1 && large == 0) CardBounds(0, 6, 108, 372, 117)
+                if (count == 1 && large == 0) CardBounds(0, 6, listTop(large), 372, FEATURE_HEIGHT)
                 else if (slot < highlights)
-                    CardBounds(slot, 6 + slot * 189, 81, if (highlights == 1) 372 else 183, 117)
+                    CardBounds(
+                        slot,
+                        6 + slot * 189,
+                        TOP,
+                        if (highlights == 1) 372 else 183,
+                        FEATURE_HEIGHT,
+                    )
                 else {
                     val pos = slot - highlights
                     CardBounds(
                         first + slot,
                         6 + pos % 2 * 189,
-                        81 + (if (highlights > 0) 135 else 18) + pos / 2 * 63,
+                        listTop(large) + pos / 2 * 63,
                         183,
                         54,
                     )
@@ -65,7 +81,7 @@ object GameGrid {
         val columns =
             when {
                 !kits -> 1
-                cards.any { DialogFont.LABEL.fit(it.title, 384, true).ink.width > 90 } -> 2
+                cards.any { DialogFont.LABEL.fit(it.title, 384, true).ink.width > 85 } -> 2
                 else -> 3
             }
         val capacity = columns * 3

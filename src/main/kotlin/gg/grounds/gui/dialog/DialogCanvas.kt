@@ -49,6 +49,7 @@ internal enum class DialogArt(
     TAB_SQUARE(0xF680, 28, 28),
     TAB_SQUARE_SELECTED(0xF690, 28, 28),
     CONTROL(0xF2B0, 96, 18),
+    KIT_LEAVE(0xE00B, 80, 15, Key.key("grounds", "menu/outline")),
     CHECK(0xE200, 6, 7, CURRENT_ART_FONT),
     TICKET(0xE020, 183, 36, SELECTOR_FONT),
     CURRENT_TICKET(0xE030, 183, 36, SELECTOR_FONT),
@@ -113,6 +114,19 @@ internal class DialogCanvas(
         val dy = y % CardGrid.LINE_HEIGHT
         lines[y / CardGrid.LINE_HEIGHT].art +=
             Draw(x, sprite.width + 1, sprite.component(dy, color))
+    }
+
+    /** Three fixed advances. The pack animates their brightness locally, without another packet. */
+    fun queueDots(x: Int, y: Int) {
+        require(y % CardGrid.LINE_HEIGHT == 0)
+        repeat(3) { i ->
+            val dot =
+                Component.text((0xE008 + i).toChar())
+                    .font(Key.key("grounds", "menu/outline"))
+                    .color(NamedTextColor.WHITE)
+                    .shadowColor(ShadowColor.none())
+            lines[y / CardGrid.LINE_HEIGHT].art += Draw(x + 6 * i, 4, dot)
+        }
     }
 
     fun compass(code: Int, x: Int, y: Int, width: Int, tint: TextColor = NamedTextColor.WHITE) {
