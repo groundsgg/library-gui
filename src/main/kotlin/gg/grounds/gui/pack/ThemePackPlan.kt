@@ -168,11 +168,11 @@ private constructor(val entries: List<PlannedThemeEntry>, val provides: Set<Rend
         private fun requireShaderFormat(theme: Theme) {
             if (theme.frames.isNotEmpty()) {
                 require(
-                    theme.packFormat.format == 97 &&
-                        theme.packFormat.minInclusive == 97 &&
-                        theme.packFormat.maxInclusive == 97
+                    theme.packFormat.format in setOf(97, 104) &&
+                        theme.packFormat.minInclusive == theme.packFormat.format &&
+                        theme.packFormat.maxInclusive == theme.packFormat.format
                 ) {
-                    "Theme '${theme.namespace}' uses the Minecraft 26.3 text shader and must declare pack format range 97..97, but declares ${theme.packFormat.minInclusive}..${theme.packFormat.maxInclusive}."
+                    "Theme '${theme.namespace}' requires an exact text shader format of 97 or 104, but declares ${theme.packFormat.minInclusive}..${theme.packFormat.maxInclusive}."
                 }
             }
         }
@@ -237,7 +237,17 @@ private fun textMarkerShader(theme: Theme): String {
                 "the bundled core/text.vsh is missing from this library's resources"
             }
             .use { it.readBytes().toString(UTF_8) }
-    return withPalette(source, theme)
+    // Format 104 selects world lighting with one define and no longer defines IS_GUI.
+    val shader =
+        if (theme.packFormat.format == 104) {
+            source
+                .replace(
+                    "#if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)",
+                    "#ifdef AFFECTED_BY_FOG_AND_LIGHT",
+                )
+                .replace("#ifdef IS_GUI", "#ifndef AFFECTED_BY_FOG_AND_LIGHT")
+        } else source
+    return withPalette(shader, theme)
 }
 
 private fun spriteName(texture: String, meter: MeterAxis?): String {

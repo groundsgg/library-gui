@@ -26,10 +26,23 @@ import kotlin.io.path.writeBytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class ThemePackContributionTest {
+    @Test
+    fun `format 104 uses the current fog and light switch for marker glyphs`() {
+        val assets = createTempDirectory("assets")
+        png(assets, "frame/outline.png", 4, 1)
+        val subject = theme("grounds", GuiPackFormat(104)) { frame("outline", "frame/outline.png") }
+        val shader =
+            text(subject.toPackContribution(assets), "assets/minecraft/shaders/core/text.vsh")
+        assertTrue("#ifdef AFFECTED_BY_FOG_AND_LIGHT" in shader)
+        assertTrue("#ifndef AFFECTED_BY_FOG_AND_LIGHT" in shader)
+        assertFalse("#ifdef IS_GUI" in shader)
+    }
+
     @Test
     fun `shader palette bytes ignore a comma-decimal default locale`() {
         val assets = createTempDirectory("assets")
@@ -706,7 +719,7 @@ class ThemePackContributionTest {
             }
 
         assertEquals(
-            "Theme 'grounds' uses the Minecraft 26.3 text shader and must declare pack format range 97..97, but declares 93..97.",
+            "Theme 'grounds' requires an exact text shader format of 97 or 104, but declares 93..97.",
             failure.message,
         )
     }
@@ -727,7 +740,7 @@ class ThemePackContributionTest {
             }
 
         assertEquals(
-            "Theme 'grounds' uses the Minecraft 26.3 text shader and must declare pack format range 97..97, but declares 93..97.",
+            "Theme 'grounds' requires an exact text shader format of 97 or 104, but declares 93..97.",
             failure.message,
         )
     }
