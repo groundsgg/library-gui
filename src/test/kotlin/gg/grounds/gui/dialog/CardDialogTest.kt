@@ -267,10 +267,11 @@ class CardDialogTest {
         val targetLine = y / 9
         for (part in parts(body)) {
             if (part.content() == "\n") {
-                if (line++ == targetLine) return null
+                line++
+                cursor = 0
                 continue
             }
-            if (line != targetLine) continue
+            if (line !in targetLine - 1..targetLine) continue
             if (part.font()?.value() == "menu/space") {
                 for (glyph in part.content()) {
                     cursor +=
@@ -279,10 +280,19 @@ class CardDialogTest {
                 }
                 continue
             }
-            val action = part.clickEvent() ?: return null
+            val action = part.clickEvent() ?: continue
+            if (part.font()?.value() == "menu/control_hit") {
+                val glyph = part.content().single().code - 0xE000
+                val width = listOf(36, 78, 80, 94, 96, 108, 144)[glyph / 16]
+                val top = (line + 1) * 9 + glyph % 16
+                val height = if (glyph % 16 == 8) 1 else 2
+                if (y in top until top + height && x in cursor until cursor + width) return action
+                cursor += width
+                continue
+            }
             val bit = (part.content().single().code - 0xE070) / 16
             val width = 1 shl bit
-            if (x in cursor until cursor + width) return action
+            if (line == targetLine && x in cursor until cursor + width) return action
             cursor += width + 1
         }
         return null
