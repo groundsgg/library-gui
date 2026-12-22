@@ -104,6 +104,13 @@ object GameDialog {
             else if (header == null)
                 GameGrid.layout(model.cards.size, model.featured, model.pageIndex)
             else GameGrid.detail(model.cards, model.kits, model.pageIndex)
+        val queuedCard =
+            if (header == null || model.queueChoice == null || loading) null
+            else
+                grid.cards.firstOrNull { bounds ->
+                    val card = model.cards[bounds.index]
+                    card.id == model.queueChoice && card.action != null
+                }
         val pendingGoal = (loading || model.pendingGoals) && header?.id in setOf("bedwars", "duel")
         val overviewPager = header == null && grid.pageCount > 1 && model.pagination != null
         val separatePager = overviewPager && model.clearSearch != null
@@ -200,7 +207,7 @@ object GameDialog {
                 if (standaloneStatus) {
                     compass(if (loading) 0xE092 else 0xE0B3, 12, statusTop, if (loading) 12 else 15)
                 }
-                val waiting = model.queueChoice != null && header != null
+                val waiting = model.queueChoice != null && header != null && queuedCard == null
                 if (waiting) queueDots(8, statusTop + 9)
                 val start = if (standaloneStatus) 36 else if (waiting) 30 else 7
                 label(
@@ -302,7 +309,7 @@ object GameDialog {
                 val card = model.cards[bounds.index]
                 val shift = if (bounds.index >= model.featured) belowSection else 0
                 val rect = Rect(bounds.x, bounds.y + offset + shift, bounds.width, bounds.height)
-                val leave = header != null && model.queueChoice == card.id && card.action != null
+                val leave = bounds == queuedCard
                 val button =
                     if (leave)
                         Rect(
@@ -629,17 +636,21 @@ object GameDialog {
         val subtitle =
             if (kits && leave != null) "" else if (kits) card.play ?: card.detail else card.detail
         val width = rect.width - 35 - if (!kits && card.play != null) 104 else 0
+        // The second line of a queued kit is occupied by Leave. Keep its pulse beside the title.
+        val titleInset = if (kits && leave != null) 21 else 0
+        val detailInset = if (!kits && leave != null) 21 else 0
+        if (leave != null) queueDots(rect.x + 31, rect.y + if (kits) 0 else 18)
         label(
             card.title,
             Rect(
-                rect.x + 31,
+                rect.x + 31 + titleInset,
                 rect.y +
                     when {
                         kits && leave != null -> 2
                         subtitle.isBlank() -> 11
                         else -> 5
                     },
-                width,
+                width - titleInset,
                 14,
             ),
             DialogFont.LABEL,
@@ -649,7 +660,7 @@ object GameDialog {
         )
         label(
             subtitle,
-            Rect(rect.x + 31, rect.y + 19, width, 13),
+            Rect(rect.x + 31 + detailInset, rect.y + 19, width - detailInset, 13),
             DialogFont.HINT,
             TextColor.color(0xffeed9),
             centered = false,
