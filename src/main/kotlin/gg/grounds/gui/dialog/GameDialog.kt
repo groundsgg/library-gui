@@ -1,6 +1,7 @@
 package gg.grounds.gui.dialog
 
 import gg.grounds.gui.layout.Rect
+import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.TextColor
 
@@ -649,8 +650,9 @@ object GameDialog {
         // The second line of a queued kit is occupied by Leave. Keep its pulse beside the title.
         val titleInset = if (kits && leave != null) 21 else 0
         val detailInset = if (progress != null || (!kits && leave != null)) 21 else 0
-        if (titleInset + detailInset > 0)
-            queueDots(rect.x + 31, rect.y + if (titleInset > 0) 0 else 18)
+        if (titleInset > 0) queueDots(rect.x + 31, rect.y, Key.key("grounds", "menu/queue_title"))
+        if (detailInset > 0)
+            queueDots(rect.x + 31, rect.y + 18, Key.key("grounds", "menu/queue_detail"))
         label(
             card.title,
             Rect(
@@ -689,7 +691,7 @@ object GameDialog {
                 )
             label(
                 card.play,
-                face.inset(3, 0, 3, 0).offset(0, if (kits) 0 else 1),
+                face.inset(3, 0, 3, 0),
                 DialogFont.LABEL,
                 if (card.action == null) gold else CardDialog.BUTTON_TEXT,
             )

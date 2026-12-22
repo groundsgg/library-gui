@@ -419,6 +419,16 @@ class GameGridTest {
                     it.content() == code.toChar().toString() && it.clickEvent() == null
                 },
             )
+            val dots = components.single { it.content() == "\uE008" }
+            assertEquals(
+                if (kits) "menu/queue_title" else "menu/queue_detail",
+                dots.font()?.value(),
+            )
+            if (!kits) {
+                val leaveLabel = components.single { it.content() == "Leave" }
+                // A 9px line starts at the button top. Centre the 8px label within 18px.
+                assertEquals("menu/concept_label_5", leaveLabel.font()?.value())
+            }
             val pulseLine =
                 components.takeWhile { it.content() != "\uE008" }.count { it.content() == "\n" }
             // Header ends at 117, then one 9 px gap. Kits reserve their lower line for Leave.

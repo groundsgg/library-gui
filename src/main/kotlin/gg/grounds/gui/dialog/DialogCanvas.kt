@@ -119,12 +119,12 @@ internal class DialogCanvas(
     }
 
     /** Three fixed advances. The pack animates their brightness locally, without another packet. */
-    fun queueDots(x: Int, y: Int) {
+    fun queueDots(x: Int, y: Int, font: Key = Key.key("grounds", "menu/outline")) {
         require(y % CardGrid.LINE_HEIGHT == 0)
         repeat(3) { i ->
             val dot =
                 Component.text((0xE008 + i).toChar())
-                    .font(Key.key("grounds", "menu/outline"))
+                    .font(font)
                     .color(NamedTextColor.WHITE)
                     .shadowColor(ShadowColor.none())
             lines[y / CardGrid.LINE_HEIGHT].art += Draw(x + 6 * i, 4, dot)
