@@ -258,7 +258,16 @@ class GameGridTest {
             for (child in GameDialog.render(model).children()) {
                 if (child == net.kyori.adventure.text.Component.newline()) y += 9
                 if (child.clickEvent() == search) lines.add(y)
-                if (child.clickEvent() == play) assertTrue(y < top - 9 || y >= listTop)
+                if (child.clickEvent() == play) {
+                    val pixel =
+                        y +
+                            9 +
+                            ((child as net.kyori.adventure.text.TextComponent)
+                                .content()
+                                .first()
+                                .code and 15)
+                    assertTrue(pixel < top - 9 || pixel >= listTop)
+                }
                 if ((child as? net.kyori.adventure.text.TextComponent)?.content() == "\uE093")
                     assertEquals(top, y)
             }
@@ -519,19 +528,21 @@ class GameGridTest {
                 val tip = child.hoverEvent()?.value() as net.kyori.adventure.text.Component
                 val marker = tip.children().first() as net.kyori.adventure.text.TextComponent
                 assertEquals("grounds:menu/outline", marker.font().toString())
-                assertEquals(
-                    (0..7).map { 0xE010 + (line - 9) * 8 + it },
-                    marker.content().map { it.code },
-                )
+                val chars = (child as net.kyori.adventure.text.TextComponent).content()
+                assertEquals("grounds:menu/outline_hit", child.font().toString())
+                assertEquals(2, chars.length)
+                assertEquals(chars.first(), chars.last())
+                val row = (line - 8) * 9 + chars.first().code - 0xE010
+                assertEquals((0..7).map { 0xE010 + row * 8 + it }, marker.content().map { it.code })
                 assertEquals(
                     (DialogFont.HINT.fit("New game", 511, false).runs.sumOf { it.advance } shl
                         15) or (9 shl 9) or (24 shl 3) or 2,
                     marker.color()?.value(),
                 )
-                lines.add(line)
+                assertTrue(lines.add(row))
             }
         }
-        assertEquals((9..21).toSet(), lines)
+        assertEquals((0 until 117).toSet(), lines)
         assertTrue(
             body.children().any {
                 it.color() == net.kyori.adventure.text.format.TextColor.color(0xbfff45)

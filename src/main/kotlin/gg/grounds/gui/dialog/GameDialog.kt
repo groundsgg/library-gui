@@ -348,17 +348,8 @@ object GameDialog {
                     header != null -> hit(rect, card.action, tooltip(null))
                     else -> {
                         val marker = outline(rect, height, card.title, hint)
-                        // The tooltip is drawn outside the scrolling layout. Identify the
-                        // nine-pixel hit strip so the shader can recover the card's position.
-                        for (row in 0 until rect.height / CardGrid.LINE_HEIGHT) {
-                            val strip =
-                                Rect(
-                                    rect.x,
-                                    rect.y + row * CardGrid.LINE_HEIGHT,
-                                    rect.width,
-                                    CardGrid.LINE_HEIGHT,
-                                )
-                            hit(strip, card.action, tooltip(marker.content(outlineRows[row])))
+                        outlineHits(rect, card.action) { row ->
+                            tooltip(marker.content(outlineRows[row]))
                         }
                     }
                 }
@@ -384,7 +375,7 @@ object GameDialog {
      * Only the illustrated cards use the outline shader. Keep its markers at the tooltip origin.
      */
     private val outlineRows =
-        List(13) { row ->
+        List(117) { row ->
             // Each strip carries two segments for each of the four edges.
             String(CharArray(8) { (0xE010 + row * 8 + it).toChar() })
         }
