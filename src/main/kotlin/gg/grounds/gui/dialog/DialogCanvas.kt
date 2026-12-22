@@ -106,6 +106,7 @@ internal class DialogCanvas(
         val art = mutableListOf<Draw>()
         val labels = mutableListOf<Draw>()
         val hits = mutableListOf<Hit>()
+        val scanlines = mutableListOf<Draw>()
     }
 
     private val lines = List(height / CardGrid.LINE_HEIGHT) { Line() }
@@ -206,6 +207,30 @@ internal class DialogCanvas(
         }
     }
 
+    /**
+     * Cover each text line with four two-pixel hit areas and one last pixel. A tooltip per pixel
+     * exceeds the vanilla NBT budget on a full page. Drawing from the previous line permits
+     * negative ascents, with the bitmap top at baseline (7) minus ascent.
+     */
+    fun outlineHits(rect: Rect, action: ClickEvent<*>?, tooltip: (Int) -> Component) {
+        if (!interactive || action == null) return
+        require(rect.width == 183 || rect.width == 372)
+        val wide = rect.width == 372
+        val font = Key.key("grounds", "menu/outline_hit")
+        for (row in 0 until rect.height) {
+            if (row % 9 % 2 != 0) continue
+            val y = rect.y + row
+            val code = (if (wide) 0xE010 else 0xE000) + y % 9
+            val hit =
+                Component.text(code.toChar().toString().repeat(if (wide) 2 else 1))
+                    .font(font)
+                    .shadowColor(ShadowColor.none())
+                    .clickEvent(action)
+                    .hoverEvent(HoverEvent.showText(tooltip(row)))
+            lines[y / 9 - 1].scanlines += Draw(rect.x, rect.width, hit)
+        }
+    }
+
     fun render(): Component {
         val body = Component.text()
         for ((index, line) in lines.withIndex()) {
@@ -236,7 +261,7 @@ internal class DialogCanvas(
             body.move(lineWidth + horizontalPadding - cursor)
             body.move(-(lineWidth + 2 * horizontalPadding))
             cursor = -horizontalPadding
-            for ((x, advance, component) in line.art + line.labels) {
+            for ((x, advance, component) in line.scanlines + line.art + line.labels) {
                 body.move(x - cursor)
                 body.append(component)
                 cursor = x + advance
