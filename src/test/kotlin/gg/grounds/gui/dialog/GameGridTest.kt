@@ -357,6 +357,45 @@ class GameGridTest {
     }
 
     @Test
+    fun `availability stays on the subtitle row without a second progress label or a layout jump`() {
+        for (kits in listOf(false, true)) {
+            val card = GameCard("solo", "Solo", "24 Plätze", play = "Prüfen…")
+            val view =
+                GameDialogModel(
+                    "Game",
+                    emptyList(),
+                    listOf(card),
+                    detail = GameCard("survivalgames", "SurvivalGames"),
+                    kits = kits,
+                    status = "Verfügbarkeit wird geprüft …",
+                    queueChoice = card.id,
+                )
+            fun parts(model: GameDialogModel) =
+                GameDialog.render(model)
+                    .children()
+                    .filterIsInstance<net.kyori.adventure.text.TextComponent>()
+            val pending = parts(view)
+            val ready = parts(view.copy(status = null, queueChoice = null))
+            assertEquals(
+                ready.count { it.content() == "\n" },
+                pending.count { it.content() == "\n" },
+            )
+            val line = pending.takeWhile { it.content() != "\uE008" }.count { it.content() == "\n" }
+            assertEquals(16, line)
+            val text = pending.joinToString("") { it.content() }
+            assertTrue(
+                text.lines()[line].contains(if (kits) "Prüfen" else "Verfügbarkeit wird geprüft")
+            )
+            assertTrue(pending.none { it.clickEvent() != null || it.content() == "Prüfen…" })
+            assertTrue(
+                parts(view.copy(queueChoice = "other")).any {
+                    it.content().startsWith("Verfügbarkeit")
+                }
+            )
+        }
+    }
+
+    @Test
     fun `queue pulse does not extend the leave target beyond the button`() {
         val leave = ClickEvent.runCommand("/leave")
         for (kits in listOf(false, true)) {
