@@ -333,19 +333,35 @@ object GameDialog {
                         ?: listOfNotNull(card.detail, card.play)
                             .filter { it.isNotBlank() }
                             .joinToString(" · ")
-                val tip =
-                    Component.text()
-                        .also { builder ->
-                            if (header == null)
-                                builder.append(outline(rect, height, card.title, hint))
-                            builder.append(Component.text(card.title, gold))
-                            if (hint.isNotBlank())
-                                builder
-                                    .append(Component.newline())
-                                    .append(Component.text(hint, TextColor.color(0xffffff)))
+                fun tooltip(marker: Component?): Component {
+                    val builder = Component.text()
+                    if (marker != null) builder.append(marker)
+                    builder.append(Component.text(card.title, gold))
+                    if (hint.isNotBlank())
+                        builder
+                            .append(Component.newline())
+                            .append(Component.text(hint, TextColor.color(0xffffff)))
+                    return builder.build()
+                }
+                when {
+                    button != null -> hit(button, card.action)
+                    header != null -> hit(rect, card.action, tooltip(null))
+                    else -> {
+                        val marker = outline(rect, height, card.title, hint)
+                        // The tooltip is drawn outside the scrolling layout. Identify the
+                        // nine-pixel hit strip so the shader can recover the card's position.
+                        for (row in 0 until rect.height / CardGrid.LINE_HEIGHT) {
+                            val strip =
+                                Rect(
+                                    rect.x,
+                                    rect.y + row * CardGrid.LINE_HEIGHT,
+                                    rect.width,
+                                    CardGrid.LINE_HEIGHT,
+                                )
+                            hit(strip, card.action, tooltip(marker.content(outlineRows[row])))
                         }
-                        .build()
-                if (button != null) hit(button, card.action) else hit(rect, card.action, tip)
+                    }
+                }
             }
             with(CardDialog) {
                 if (pager > 0) canvas.pagination(footer, grid, requireNotNull(model.pagination))
@@ -367,7 +383,18 @@ object GameDialog {
     /**
      * Only the illustrated cards use the outline shader. Keep its markers at the tooltip origin.
      */
-    private fun outline(rect: Rect, height: Int, title: String, hint: String): Component {
+    private val outlineRows =
+        List(13) { row ->
+            // Each strip carries two segments for each of the four edges.
+            String(CharArray(8) { (0xE010 + row * 8 + it).toChar() })
+        }
+
+    private fun outline(
+        rect: Rect,
+        height: Int,
+        title: String,
+        hint: String,
+    ): net.kyori.adventure.text.TextComponent {
         val shape =
             when {
                 rect.width == 372 -> 2
@@ -382,7 +409,7 @@ object GameDialog {
         require(height / 9 < 64)
         val payload = (width shl 15) or ((rect.y / 9) shl 9) or ((height / 9) shl 3) or shape
         // Eight 2px glyphs. Cancel their advance so the tooltip text stays flush left.
-        return Component.text("\uE000\uE001\uE002\uE003\uE004\uE005\uE006\uE007")
+        return Component.text(outlineRows.first())
             .font(net.kyori.adventure.key.Key.key("grounds", "menu/outline"))
             .color(TextColor.color(payload))
             .shadowColor(net.kyori.adventure.text.format.ShadowColor.none())

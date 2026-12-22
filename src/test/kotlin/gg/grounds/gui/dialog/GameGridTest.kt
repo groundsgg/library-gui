@@ -519,7 +519,10 @@ class GameGridTest {
                 val tip = child.hoverEvent()?.value() as net.kyori.adventure.text.Component
                 val marker = tip.children().first() as net.kyori.adventure.text.TextComponent
                 assertEquals("grounds:menu/outline", marker.font().toString())
-                assertEquals("\uE000\uE001\uE002\uE003\uE004\uE005\uE006\uE007", marker.content())
+                assertEquals(
+                    (0..7).map { 0xE010 + (line - 9) * 8 + it },
+                    marker.content().map { it.code },
+                )
                 assertEquals(
                     (DialogFont.HINT.fit("New game", 511, false).runs.sumOf { it.advance } shl
                         15) or (9 shl 9) or (24 shl 3) or 2,
