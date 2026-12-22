@@ -368,7 +368,6 @@ class GameGridTest {
                     listOf(card),
                     detail = GameCard("duel", "Duels"),
                     kits = kits,
-                    status = "Waiting",
                     queueChoice = "bow",
                     matchedChoice = "bow",
                 )
@@ -380,6 +379,20 @@ class GameGridTest {
                 components.count {
                     it.content() == code.toChar().toString() && it.clickEvent() == null
                 },
+            )
+            val pulseLine =
+                components.takeWhile { it.content() != "\uE008" }.count { it.content() == "\n" }
+            // Header ends at 117, then one 9 px gap. Kits reserve their lower line for Leave.
+            assertEquals(if (kits) 14 else 16, pulseLine)
+            val failure = GameDialog.render(model.copy(status = "Failed"))
+            val failureParts =
+                failure.children().filterIsInstance<net.kyori.adventure.text.TextComponent>()
+            assertTrue(failureParts.any { it.content() == "Failed" })
+            assertEquals(1, failureParts.count { it.content() == "\uE008" })
+            assertEquals(
+                2,
+                failureParts.count { it.content() == "\n" } -
+                    components.count { it.content() == "\n" },
             )
             val hits = components.filter { it.clickEvent() == leave }
             assertEquals(10, hits.size)
