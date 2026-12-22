@@ -73,19 +73,29 @@ object CardDialog {
     internal val BUTTON_TINT = TextColor.color(0xDADADA)
     internal val BUTTON_TEXT = TextColor.color(0xF3F0EA)
 
-    fun render(model: DialogModel): Component {
+    fun render(model: DialogModel): Component = render(model, null)
+
+    fun renderLobbies(model: DialogModel, numbers: List<Int>): Component {
+        require(numbers.size == model.cards.size)
+        return render(model, numbers)
+    }
+
+    private fun render(model: DialogModel, numbers: List<Int>?): Component {
         require(model.tabs.size <= 2) { "Card dialogs support up to two tabs" }
         val grid = CardGrid.layout(model.cards.size, model.pageIndex)
         val showPager = grid.pageCount > 1 && model.pagination != null
         val statusHeight =
             if (model.status != null && grid.cards.isNotEmpty()) CardGrid.ROW_HEIGHT else 0
-        val contentTop = CardGrid.CONTENT_TOP + statusHeight
-        val contentBottom = contentTop + maxOf(grid.rows, 1) * CardGrid.ROW_HEIGHT
+        val compact = numbers != null && model.tabs.size == 1
+        val start = if (compact) 63 else CardGrid.CONTENT_TOP
+        val contentTop = start + statusHeight
+        val gap = if (numbers == null) 0 else LINE
+        val contentBottom = contentTop + maxOf(grid.rows, 1) * (CardGrid.ROW_HEIGHT + gap) - gap
         val footerTop =
             if (model.reserveFullPage)
                 maxOf(
                     contentBottom,
-                    CardGrid.CONTENT_TOP + CardGrid.PAGE_SIZE / 2 * CardGrid.ROW_HEIGHT,
+                    start + CardGrid.PAGE_SIZE / 2 * (CardGrid.ROW_HEIGHT + gap) - gap,
                 )
             else contentBottom
         val pagerHeight = if (showPager || model.reserveFullPage) CardGrid.CONTROL_ROW_HEIGHT else 0
@@ -93,31 +103,51 @@ object CardDialog {
         val height = footerTop + pagerHeight + doneHeight + LINE
         val canvas = DialogCanvas(height)
 
-        canvas.frame(height, model.tabs.isNotEmpty())
-        canvas.label(model.title, Rect(9, 3, FRAME_WIDTH - 18, 32), DialogFont.HEADER)
-        canvas.tabs(model.tabs)
+        canvas.frame(height, if (compact) null else model.tabs.isNotEmpty(), flat = numbers != null)
+        if (numbers != null) canvas.hubTitle(model.title, Rect(9, 3, FRAME_WIDTH - 18, 32), INK)
+        else canvas.label(model.title, Rect(9, 3, FRAME_WIDTH - 18, 32), DialogFont.HEADER)
+        if (compact) {
+            // Paint all three background strips before the heading spans the next text line.
+            repeat(3) { row ->
+                canvas.compass(0xE100 + row, 3, 36, 189)
+                canvas.compass(0xE100 + row, 192, 36, 189)
+            }
+            with(HubDialog) { canvas.heading(model.tabs.single().label, 36, 378) }
+        } else canvas.tabs(model.tabs)
 
         val cards =
             grid.cards.map { card ->
-                Rect(card.x, card.y + statusHeight, card.width, card.height) to
-                    model.cards[card.index]
+                Rect(
+                    card.x,
+                    card.y - CardGrid.CONTENT_TOP +
+                        contentTop +
+                        (card.index % CardGrid.PAGE_SIZE / 2) * gap,
+                    card.width,
+                    card.height,
+                ) to model.cards[card.index]
             }
         // Minecraft paints the body line by line. Anchor the whole background of each
         // control row before its text, so later lines cannot erase the lower pixels.
         val statusTop =
             if (cards.isEmpty()) {
-                val padding = (footerTop - CardGrid.CONTENT_TOP - CardGrid.ROW_HEIGHT) / 2
+                val padding = (footerTop - start - CardGrid.ROW_HEIGHT) / 2
                 // Keep the entire status on one tall tile so later lines cannot cover its text.
-                for (top in listOf(CardGrid.CONTENT_TOP, footerTop - padding)) {
+                for (top in listOf(start, footerTop - padding)) {
                     canvas.tile(
                         Rect(3, top, FRAME_WIDTH - 6, padding),
                         DialogArt.FILL,
                         DialogArt.FILL_EDGE,
                     )
                 }
-                CardGrid.CONTENT_TOP + padding
-            } else CardGrid.CONTENT_TOP
-        if (cards.isNotEmpty() && contentBottom < footerTop) {
+                start + padding
+            } else start
+        if (numbers != null && cards.isNotEmpty() && contentBottom < footerTop) {
+            canvas.tile(
+                Rect(3, contentBottom, FRAME_WIDTH - 6, footerTop - contentBottom),
+                DialogArt.FILL,
+                DialogArt.FILL_EDGE,
+            )
+        } else if (cards.isNotEmpty() && contentBottom < footerTop) {
             canvas.tile(
                 Rect(3, contentBottom, FRAME_WIDTH - 6, footerTop - contentBottom),
                 DialogArt.STATUS_FILL,
@@ -140,34 +170,69 @@ object CardDialog {
             )
         }
         model.status?.let { canvas.status(it, statusTop) }
-        cards.forEach { (rect, card) -> canvas.card(rect, card) }
+        cards.forEachIndexed { slot, (rect, card) ->
+            if (numbers == null) canvas.card(rect, card)
+            else
+                HubDialog.world(
+                    canvas,
+                    rect,
+                    card,
+                    numbers[grid.cards[slot].index] - 1,
+                    DialogArt.CLOCK,
+                )
+        }
 
         if (showPager) {
-            canvas.pagination(footerTop, grid, requireNotNull(model.pagination))
+            canvas.pagination(
+                footerTop,
+                grid,
+                requireNotNull(model.pagination),
+                exact = numbers != null,
+            )
         }
         model.done?.let { canvas.control(it, WIDTH / 2 - 48, footerTop + pagerHeight) }
         return canvas.render()
     }
 
-    internal fun DialogCanvas.frame(height: Int, tabs: Boolean?) {
-        tile(Rect(3, LINE, FRAME_WIDTH - 6, 27), DialogArt.HEADER, DialogArt.HEADER_EDGE)
+    fun renderMap(model: DialogModel, map: Component): Component {
+        val header = DialogCanvas(CardGrid.CONTENT_TOP)
+        header.frame(CardGrid.CONTENT_TOP, true, bottom = false)
+        header.label(model.title, Rect(9, 3, FRAME_WIDTH - 18, 32), DialogFont.HEADER)
+        header.tabs(model.tabs)
+        return header.render().append(Component.newline()).append(map)
+    }
+
+    internal fun DialogCanvas.frame(
+        height: Int,
+        tabs: Boolean?,
+        bottom: Boolean = true,
+        flat: Boolean = false,
+    ) {
+        if (!flat) tile(Rect(3, LINE, FRAME_WIDTH - 6, 27), DialogArt.HEADER, DialogArt.HEADER_EDGE)
         if (tabs == true) {
             tile(Rect(0, 36, FRAME_WIDTH, 72), DialogArt.NAVIGATION, DialogArt.NAVIGATION_EDGE)
         } else if (tabs == false) {
             tile(Rect(0, 36, FRAME_WIDTH, 72), DialogArt.FILL, DialogArt.FILL_EDGE)
         }
-        tile(Rect(9, 0, FRAME_WIDTH - 18, LINE), DialogArt.TOP, DialogArt.TOP_EDGE)
-        tile(
-            Rect(9, height - LINE, FRAME_WIDTH - 18, LINE),
-            DialogArt.BOTTOM,
-            DialogArt.BOTTOM_EDGE,
-        )
-        for (y in LINE until height - LINE step LINE) {
+        if (!flat) tile(Rect(9, 0, FRAME_WIDTH - 18, LINE), DialogArt.TOP, DialogArt.TOP_EDGE)
+        if (bottom)
+            tile(
+                Rect(9, height - LINE, FRAME_WIDTH - 18, LINE),
+                DialogArt.BOTTOM,
+                DialogArt.BOTTOM_EDGE,
+            )
+        for (y in LINE until (if (bottom) height - LINE else height) step LINE) {
             art(DialogArt.LEFT, 0, y)
             art(DialogArt.RIGHT, FRAME_WIDTH - 3, y)
         }
-        art(DialogArt.TOP_LEFT, 0, 0)
-        art(DialogArt.TOP_RIGHT, FRAME_WIDTH - 9, 0)
+        if (flat) {
+            hub(32, 0, 0, 192)
+            hub(33, 192, 0, 191)
+        } else {
+            art(DialogArt.TOP_LEFT, 0, 0)
+            art(DialogArt.TOP_RIGHT, FRAME_WIDTH - 9, 0)
+        }
+        if (!bottom) return
         art(DialogArt.BOTTOM_LEFT, 0, height - LINE)
         art(DialogArt.BOTTOM_RIGHT, FRAME_WIDTH - 9, height - LINE)
     }
@@ -194,6 +259,8 @@ object CardDialog {
             val action = tab.action.takeUnless { tab.selected }
             val icon = tab.icon
             val rect = Rect(x, if (icon == null) 63 else 45, width, if (icon == null) 18 else 54)
+            val selector = icon == DialogIcon.LOBBY || icon == DialogIcon.GLOBE
+            val top = if (selector) rect.y else rect.y + 5
             val textBounds =
                 if (icon == null) {
                     val sprite = if (tab.selected) DialogArt.TAB_SELECTED else DialogArt.TAB
@@ -202,12 +269,16 @@ object CardDialog {
                 } else {
                     val square =
                         if (tab.selected) DialogArt.TAB_SQUARE_SELECTED else DialogArt.TAB_SQUARE
-                    art(square, rect.centredX(28), rect.y + 5)
-                    art(DialogArt.navigationIcon(icon), rect.centredX(20), rect.y + 9)
+                    art(square, rect.centredX(28), top)
+                    art(DialogArt.navigationIcon(icon), rect.centredX(20), top + 4)
                     rect.inset(4, 36, 4, 0)
                 }
             val color = if (tab.selected) INK else MUTED
             label(tab.label, textBounds, DialogFont.LABEL, color, bold = tab.selected)
+            if (selector) {
+                controlHit(Rect(rect.centredX(28), top, 28, 27), action)
+                continue
+            }
             controlHit(
                 rect,
                 if (icon == null) rect else Rect(rect.centredX(28), rect.y + 5, 28, 28),
@@ -323,7 +394,12 @@ object CardDialog {
         retry?.let { control(it, WIDTH / 2 - 48, y + 18) }
     }
 
-    internal fun DialogCanvas.pagination(y: Int, grid: GridLayout, pagination: DialogPagination) {
+    internal fun DialogCanvas.pagination(
+        y: Int,
+        grid: GridLayout,
+        pagination: DialogPagination,
+        exact: Boolean = false,
+    ) {
         val previous =
             pagination.previous.copy(
                 action = pagination.previous.action.takeIf { grid.pageIndex > 0 }
@@ -332,10 +408,11 @@ object CardDialog {
             pagination.next.copy(
                 action = pagination.next.action.takeIf { grid.pageIndex < grid.pageCount - 1 }
             )
-        val rowHeight = CardGrid.CONTROL_ROW_HEIGHT
-        control(previous, 42, y, rowHeight)
-        label(pagination.label, controlFace(144, y, rowHeight), DialogFont.HINT, MUTED)
-        control(next, WIDTH - 42 - 96, y, rowHeight)
+        val rowHeight = if (exact) DialogArt.CONTROL.height else CardGrid.CONTROL_ROW_HEIGHT
+        val top = if (exact) y + LINE else y
+        control(previous, 42, top, rowHeight)
+        label(pagination.label, controlFace(144, top, rowHeight), DialogFont.HINT, MUTED)
+        control(next, WIDTH - 42 - 96, top, rowHeight)
     }
 
     private fun controlFace(x: Int, y: Int, rowHeight: Int): Rect {

@@ -10,7 +10,7 @@ object GameDialog {
     private val ink = TextColor.color(0x171516)
     private val muted = TextColor.color(0x343238)
     private val gold = TextColor.color(0xffdc67)
-    private val modes =
+    internal val modes =
         listOf(
             "fallback",
             "bedwars",
@@ -410,13 +410,13 @@ object GameDialog {
     /**
      * Only the illustrated cards use the outline shader. Keep its markers at the tooltip origin.
      */
-    private val outlineRows =
+    internal val outlineRows =
         List(117) { row ->
             // Each strip carries two segments for each of the four edges.
             String(CharArray(8) { (0xE010 + row * 8 + it).toChar() })
         }
 
-    private fun outline(
+    internal fun outline(
         rect: Rect,
         height: Int,
         title: String,
@@ -424,6 +424,7 @@ object GameDialog {
     ): net.kyori.adventure.text.TextComponent {
         val shape =
             when {
+                rect.height == 81 -> if (rect.width == 372) 7 else if (rect.x == 6) 5 else 6
                 rect.width == 372 -> 2
                 rect.height == 117 -> if (rect.x == 6) 0 else 1
                 else -> if (rect.x == 6) 3 else 4
@@ -461,7 +462,7 @@ object GameDialog {
         return (left - inset) to Rect(left + iconWidth + gap, top, maxWidth, ink.height)
     }
 
-    private fun DialogCanvas.picture(card: GameCard, rect: Rect, header: Boolean) {
+    internal fun DialogCanvas.picture(card: GameCard, rect: Rect, header: Boolean) {
         val mode = if (card.id == "duels" || card.id == "queue/duel") "duel" else card.id
         val code = 0xE000 + 16 * modes.indexOf(mode).coerceAtLeast(0)
         val small = rect.height == 54
