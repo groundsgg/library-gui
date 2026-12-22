@@ -52,18 +52,11 @@ object GameDialog {
         return canvas.render()
     }
 
-    /** Keep native actions and keyboard focus, with the same faces as the Settings controls. */
+    /** Leave the native face visible so Minecraft can draw hover and keyboard focus. */
     fun searchButton(text: String): Component {
         val width = DialogArt.CONTROL.width
         val canvas = DialogCanvas(9, interactive = false, lineWidth = width)
-        with(canvas) {
-            // Button text starts six pixels below the top. Cover the native face, including
-            // five pixels on either side. The body clip ends exactly at the button bottom.
-            for (x in -5..width - 2 step 9) compass(0xE155, x, 0, 9)
-            // The 18 px face starts one pixel inside the native 20 px target.
-            compass(0xE156, 0, 0, width, CardDialog.BUTTON_TINT)
-            label(text, Rect(6, 0, width - 12, 9), DialogFont.LABEL, CardDialog.BUTTON_TEXT)
-        }
+        canvas.label(text, Rect(6, 0, width - 12, 9), DialogFont.LABEL, CardDialog.BUTTON_TEXT)
         return canvas.render()
     }
 
@@ -197,7 +190,11 @@ object GameDialog {
                     tab.selected,
                     false,
                 )
-                hit(Rect(x, tabsTop, 94, 36), tab.action.takeUnless { tab.selected })
+                controlHit(
+                    Rect(x, tabsTop, 94, 36),
+                    Rect(x + 3, tabsTop + 4, 28, 28),
+                    tab.action.takeUnless { tab.selected },
+                )
             }
             model.status?.let {
                 if (standaloneStatus) {
@@ -234,7 +231,7 @@ object GameDialog {
                                 if (control.action == null) TextColor.color(0x747474) else ink,
                                 true,
                             )
-                            hit(Rect(x, top, 36, hitHeight), control.action)
+                            controlHit(Rect(x, top, 36, hitHeight), rect, control.action)
                         }
                         arrow(148, "<", pages.previous)
                         label(pages.label, Rect(184, top + shift, 74, 18), DialogFont.HINT, muted)
@@ -251,7 +248,11 @@ object GameDialog {
                         centered = false,
                     )
                     compass(if (lower) 0xE093 else 0xE092, target.x + 1, top, 12)
-                    hit(target, control.action)
+                    controlHit(
+                        target,
+                        Rect(target.x, top + shift, target.width, 18),
+                        control.action,
+                    )
                 }
                 model.section?.let {
                     model.clearSearch?.let { clear ->
@@ -344,7 +345,32 @@ object GameDialog {
                     return builder.build()
                 }
                 when {
-                    button != null -> hit(button, card.action)
+                    button != null ->
+                        controlHit(
+                            button,
+                            if (model.kits) button.copy(height = DialogArt.KIT_LEAVE.height)
+                            else button,
+                            card.action,
+                        )
+                    header != null && !model.kits && card.play != null -> {
+                        val face = Rect(rect.right - 103, rect.y + 9, 96, 18)
+                        controlHit(face, face, card.action)
+                        // Keep the rest of the choice clickable with its description.
+                        val hintText = tooltip(null)
+                        hit(rect.copy(height = 9), card.action, hintText)
+                        hit(Rect(rect.x, face.y, face.x - rect.x, 18), card.action, hintText)
+                        hit(
+                            Rect(face.right, face.y, rect.right - face.right, 18),
+                            card.action,
+                            hintText,
+                        )
+                        if (rect.bottom > face.bottom)
+                            hit(
+                                Rect(rect.x, face.bottom, rect.width, rect.bottom - face.bottom),
+                                card.action,
+                                hintText,
+                            )
+                    }
                     header != null -> hit(rect, card.action, tooltip(null))
                     else -> {
                         val marker = outline(rect, height, card.title, hint)

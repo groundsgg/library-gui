@@ -208,7 +208,11 @@ object CardDialog {
                 }
             val color = if (tab.selected) INK else MUTED
             label(tab.label, textBounds, DialogFont.LABEL, color, bold = tab.selected)
-            hit(rect, action)
+            controlHit(
+                rect,
+                if (icon == null) rect else Rect(rect.centredX(28), rect.y + 5, 28, 28),
+                action,
+            )
         }
     }
 
@@ -357,6 +361,6 @@ object CardDialog {
             if (enabled) BUTTON_TEXT else DISABLED,
         )
         // Minecraft resolves clicks in whole nine-pixel lines, including both edges of the face.
-        hit(Rect(x, y, rect.width, rowHeight), control.action)
+        controlHit(Rect(x, y, rect.width, rowHeight), rect, control.action)
     }
 }

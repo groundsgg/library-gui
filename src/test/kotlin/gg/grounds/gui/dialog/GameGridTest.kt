@@ -33,7 +33,7 @@ class GameGridTest {
             val hits = mutableSetOf<Int>()
             for (child in children) {
                 if (child == net.kyori.adventure.text.Component.newline()) line++
-                if (child.clickEvent() == action) hits.add(line)
+                if (child.clickEvent() == action) hits.add(line + 1)
             }
             assertEquals(3, hits.size)
         }
@@ -168,7 +168,7 @@ class GameGridTest {
         assertEquals(12, GameDialog.SEARCH_BUTTON_WIDTH + 2 - DialogArt.CONTROL.width)
         for (text in listOf("Zurück", "Suchen")) {
             val label = GameDialog.searchButton(text)
-            assertEquals(1, glyphs(label).count { it == 0xE156 })
+            assertTrue(glyphs(label).none { it == 0xE155 || it == 0xE156 })
             assertTrue(label.children().none { it.clickEvent() != null })
         }
     }
@@ -200,7 +200,7 @@ class GameGridTest {
             val hits = mutableSetOf<Int>()
             for (child in body.children()) {
                 if (child == net.kyori.adventure.text.Component.newline()) line++
-                if (child.clickEvent() == control.action) hits.add(line)
+                if (child.clickEvent() == control.action) hits.add(line + 1)
             }
             assertEquals(setOf(9, 10), hits)
         }
@@ -257,7 +257,7 @@ class GameGridTest {
             var y = 0
             for (child in GameDialog.render(model).children()) {
                 if (child == net.kyori.adventure.text.Component.newline()) y += 9
-                if (child.clickEvent() == search) lines.add(y)
+                if (child.clickEvent() == search) lines.add(y + 9)
                 if (child.clickEvent() == play) {
                     val pixel =
                         y +
@@ -382,8 +382,12 @@ class GameGridTest {
                 },
             )
             val hits = components.filter { it.clickEvent() == leave }
-            assertEquals(4, hits.size)
-            assertTrue(hits.all { it.hoverEvent() == null })
+            assertEquals(10, hits.size)
+            assertTrue(
+                hits.all {
+                    it.hoverEvent()?.value() is net.kyori.adventure.text.event.HoverEvent.ShowItem
+                }
+            )
             assertEquals(
                 1,
                 components.count {
@@ -566,7 +570,13 @@ class GameGridTest {
         for (detail in listOf(null, card)) {
             val children = GameDialog.render(model.copy(detail = detail)).children()
             val buttons = children.filter { it.clickEvent() == button }
-            assertTrue(buttons.isNotEmpty() && buttons.all { it.hoverEvent() == null })
+            assertTrue(
+                buttons.isNotEmpty() &&
+                    buttons.all {
+                        it.hoverEvent()?.value() is
+                            net.kyori.adventure.text.event.HoverEvent.ShowItem
+                    }
+            )
             val cards = children.filter { it.clickEvent() == choose }
             assertTrue(cards.isNotEmpty())
             for (hit in cards) {

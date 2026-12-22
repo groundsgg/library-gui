@@ -9,6 +9,7 @@ import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.ShadowColor
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
+import net.minestom.server.adventure.MinestomDataComponentValue.dataComponentValue
 
 private val CAPTION_SHADOW = ShadowColor.shadowColor(0xE5100B15.toInt())
 private val ART_FONT = Key.key("grounds", "menu/art")
@@ -204,6 +205,53 @@ internal class DialogCanvas(
         val hit = Hit(rect, action, hover)
         for (row in rect.y / CardGrid.LINE_HEIGHT until rect.bottom / CardGrid.LINE_HEIGHT) {
             lines[row].hits += hit
+        }
+    }
+
+    /**
+     * A transparent tooltip style lets the client draw the five control quads only on hover. Each
+     * hit carries the cursor row, including when a label extends beyond its tab icon. Keep the
+     * width and face tables in sync with ControlHover in the platform pack.
+     */
+    fun controlHit(target: Rect, face: Rect, action: ClickEvent<*>?) {
+        if (!interactive || action == null) return
+        val widths = listOf(36, 78, 80, 94, 96, 108, 144)
+        val index = widths.indexOf(target.width)
+        val shape = listOf(28, 36, 78, 80, 96, 144).indexOf(face.width)
+        require(
+            index >= 0 && shape >= 0 && target.y >= 9 && target.y % 9 == 0 && target.height % 9 == 0
+        )
+        require(face.x in 0..511 && face.y in 0..511 && lines.size < 64)
+        val payload = TextColor.color((face.x shl 15) or (face.y shl 6) or lines.size)
+        val font = Key.key("grounds", "menu/control_hit")
+        for (dy in 0 until target.height) {
+            val offset = dy % 9
+            if (offset % 2 != 0) continue
+            val row = target.y + dy - face.y + 8
+            require(row in 0..63)
+            val group = shape * 128 + row * 2 + if (offset == 8) 1 else 0
+            val marker =
+                Component.text(String(CharArray(5) { (0xE000 + group * 5 + it).toChar() }))
+                    .font(Key.key("grounds", "menu/control_hover"))
+                    .color(payload)
+                    .shadowColor(ShadowColor.none())
+            val hover =
+                HoverEvent.showItem(
+                    Key.key("minecraft", "paper"),
+                    1,
+                    mapOf(
+                        Key.key("minecraft", "item_name") to dataComponentValue(marker),
+                        Key.key("minecraft", "tooltip_style") to
+                            dataComponentValue("grounds:control"),
+                    ),
+                )
+            val hit =
+                Component.text((0xE000 + index * 16 + offset).toChar())
+                    .font(font)
+                    .shadowColor(ShadowColor.none())
+                    .clickEvent(action)
+                    .hoverEvent(hover)
+            lines[(target.y + dy) / 9 - 1].scanlines += Draw(target.x, target.width, hit)
         }
     }
 
