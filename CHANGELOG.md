@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.1.0](https://github.com/groundsgg/library-gui/compare/v1.0.1...v1.1.0) (2026-12-22)
+
+
+### Features
+
+* **gui:** add hover feedback to dialog controls and tabs ([#55](https://github.com/groundsgg/library-gui/issues/55)) ([7787659](https://github.com/groundsgg/library-gui/commit/7787659aaf2ba696aea8a8d531907b85d0b34177))
+* **gui:** add paged card dialogs with stable controls ([#50](https://github.com/groundsgg/library-gui/issues/50)) ([5cd0a9e](https://github.com/groundsgg/library-gui/commit/5cd0a9e2692fd96248d68e0bc08d706106857713))
+* **gui:** place the queue pulse in the active game card ([#56](https://github.com/groundsgg/library-gui/issues/56)) ([fa370da](https://github.com/groundsgg/library-gui/commit/fa370dab3f0ced7fb40de76a8a64fb0db692c572))
+* **gui:** render illustrated game selection and queue controls ([#52](https://github.com/groundsgg/library-gui/issues/52)) ([5a634b9](https://github.com/groundsgg/library-gui/commit/5a634b9ae24623abcf4df63db19bd2768c365559))
+* **gui:** support format 104 text shaders for Minecraft 26.4.1 ([#53](https://github.com/groundsgg/library-gui/issues/53)) ([4e3b2b2](https://github.com/groundsgg/library-gui/commit/4e3b2b28f462d726393f59c60df83a12b2ea6c20))
+
+
+### Bug Fixes
+
+* **gui:** center queue dots and game button labels ([#58](https://github.com/groundsgg/library-gui/issues/58)) ([800ce1d](https://github.com/groundsgg/library-gui/commit/800ce1da75d3889aebddd69680c5ad0cfcc71ccb))
+* **gui:** identify the hovered strip on scrollable game cards ([#54](https://github.com/groundsgg/library-gui/issues/54)) ([4e74ab2](https://github.com/groundsgg/library-gui/commit/4e74ab2973b84ac2a3b42238d8f172f7de1ffcac))
+* **gui:** keep availability checks inside the queue card ([#57](https://github.com/groundsgg/library-gui/issues/57)) ([9c9ac89](https://github.com/groundsgg/library-gui/commit/9c9ac89948b1ef16723152bcecb1c77a98687163))
+
 ## [1.0.1](https://github.com/groundsgg/library-gui/compare/v1.0.0...v1.0.1) (2026-10-14)
 
 
