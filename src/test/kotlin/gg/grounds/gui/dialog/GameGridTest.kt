@@ -540,6 +540,7 @@ class GameGridTest {
                     marker.color()?.value(),
                 )
                 assertTrue(lines.add(row))
+                if (row % 9 != 8) assertTrue(lines.add(row + 1))
             }
         }
         assertEquals((0 until 117).toSet(), lines)
