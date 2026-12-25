@@ -73,7 +73,7 @@ object GameGrid {
                     )
                 }
             }
-        return grid(current, pages, first, cards)
+        return grid(current, pages, first, cards, listTop(large) + (capacity / 2 - 1) * 63 + 54)
     }
 
     /** Detail coordinates are relative to the bottom of the optional goal, tabs and status. */
@@ -99,16 +99,17 @@ object GameGrid {
                     36,
                 )
             }
-        return grid(current, pages, first, bounds)
+        return grid(current, pages, first, bounds, 2 * 45 + 36)
     }
 
-    private fun grid(page: Int, pages: Int, first: Int, cards: List<CardBounds>) =
+    private fun grid(page: Int, pages: Int, first: Int, cards: List<CardBounds>, fullBottom: Int) =
         GridLayout(
             page,
             pages,
             first,
             cards,
             cards.distinctBy { it.y }.size,
-            (cards.lastOrNull()?.let { it.y + it.height } ?: 72) + 18 + if (pages > 1) 27 else 0,
+            if (pages > 1) fullBottom + 18 + 27
+            else (cards.lastOrNull()?.let { it.y + it.height } ?: 72) + 18,
         )
 }
