@@ -24,6 +24,7 @@ internal enum class DialogArt(
     val height: Int,
     private val font: Key = ART_FONT,
 ) {
+    CLOSE(0xF280, 18, 18),
     HEADER(0xF1E0, 9, 27),
     HEADER_EDGE(0xF1F0, 1, 27),
     TOP(0xF220, 9, 9),
@@ -176,8 +177,10 @@ internal class DialogCanvas(
     }
 
     fun landscape(index: Int, rect: Rect, selected: Boolean) {
-        require(rect.height == 36 && rect.y % 9 == 0)
         val wide = rect.width == 372
+        // The wide landscape starts three pixels above its font line.
+        val anchor = rect.y + if (wide) 3 else 0
+        require(anchor % 9 == 0 && rect.height == (if (wide) 39 else 36))
         require(wide || rect.width == 183)
         val palette = Math.floorMod(index, 8)
         val base = if (wide) 16 + palette * 2 else palette + if (selected) 8 else 0
@@ -188,7 +191,7 @@ internal class DialogCanvas(
                     .font(Key.key("grounds", "menu/hub"))
                     .color(NamedTextColor.WHITE)
                     .shadowColor(ShadowColor.none())
-            lines[rect.y / 9].art += Draw(rect.x + width * half, width + 1, image)
+            lines[anchor / 9].art += Draw(rect.x + width * half, width + 1, image)
         }
     }
 
@@ -298,6 +301,39 @@ internal class DialogCanvas(
         return true
     }
 
+    fun titleBar(title: String, navigation: DialogNavigation?, width: Int = 383) {
+        val inset = if (navigation == null) 9 else 38
+        label(title, Rect(inset, 3, width - inset * 2, 32), DialogFont.HEADER)
+        if (navigation == null) return
+        fun button(x: Int, control: DialogControl) {
+            val rect = Rect(x, 9, 18, 18)
+            val marker =
+                GameDialog.outline(rect, lines.size * 9, control.label, "", panelWidth = width)
+            // Navigation stays active even while the rest of the screen is loading.
+            for (dy in 0 until rect.height) {
+                val y = rect.y + dy
+                val tooltip =
+                    Component.text()
+                        .append(marker.content(GameDialog.outlineRows[dy]))
+                        .append(Component.text(control.label))
+                        .build()
+                val hit =
+                    Component.text((0xe000 + y % 9).toChar())
+                        .font(Key.key("grounds", "menu/nav_hit"))
+                        .shadowColor(ShadowColor.none())
+                        .clickEvent(requireNotNull(control.action))
+                        .hoverEvent(HoverEvent.showText(tooltip))
+                lines[y / 9 - 1].scanlines += Draw(x, rect.width, hit)
+            }
+        }
+        navigation.back?.let {
+            hub(96, 12, 9, 18)
+            button(12, it)
+        }
+        art(DialogArt.CLOSE, width - 30, 9)
+        button(width - 30, navigation.close)
+    }
+
     fun hit(rect: Rect, action: ClickEvent<*>?, hover: Component? = null) {
         if (!interactive || action == null) return
         check(rect.y % CardGrid.LINE_HEIGHT == 0 && rect.height % CardGrid.LINE_HEIGHT == 0)
@@ -314,7 +350,12 @@ internal class DialogCanvas(
      */
     fun controlHit(target: Rect, action: ClickEvent<*>?) = controlHit(target, target, action)
 
-    fun controlHit(target: Rect, face: Rect, action: ClickEvent<*>?, tooltip: String? = null) {
+    fun controlHit(
+        target: Rect,
+        face: Rect,
+        action: ClickEvent<*>?,
+        tooltip: ((Int) -> Component)? = null,
+    ) {
         if (!interactive || action == null) return
         val widths = listOf(36, 78, 80, 94, 96, 108, 144, 28, 100, 183, 186)
         val index = widths.indexOf(if (target.width == 372) 186 else target.width)
@@ -332,36 +373,32 @@ internal class DialogCanvas(
                 else -> listOf(28, 36, 78, 80, 96, 144).indexOf(face.width)
             }
         require(
-            index >= 0 && shape >= 0 && target.y >= 9 && target.y % 9 == 0 && target.height % 9 == 0
+            index >= 0 &&
+                shape >= 0 &&
+                target.y >= 9 &&
+                target.y % 9 % 2 == 0 &&
+                (target.bottom % 9 == 0 ||
+                    (target.y % 9 == 0 && face.width == 28 && target.height == 28))
         )
         require(face.x in 0..511 && face.y in 0..511 && lines.size < 64)
         val payload = TextColor.color((face.x shl 15) or (face.y shl 6) or lines.size)
         val font = Key.key("grounds", "menu/control_hit")
         for (dy in 0 until target.height) {
-            val offset = dy % 9
-            if (offset % 2 != 0) continue
+            // Strips are aligned to the canvas, including faces that begin mid-line.
+            val offset =
+                if (dy == 27 && target.height == 28 && target.y % 9 == 0) 9 else (target.y + dy) % 9
+            if (offset < 9 && offset % 2 != 0) continue
             val row = target.y + dy - face.y + 8
             require(row in 0..63)
-            val group = shape * 128 + row * 2 + if (offset == 8) 1 else 0
-            val marker =
-                Component.text(String(CharArray(5) { (0xE000 + group * 5 + it).toChar() }))
-                    .font(Key.key("grounds", "menu/control_hover"))
-                    .color(payload)
-                    .shadowColor(ShadowColor.none())
+            val group = shape * 128 + row * 2 + if (offset >= 8) 1 else 0
             val hover =
-                if (tooltip != null) {
-                    // Icon-only buttons retain their accessible name. Cancel five 2px marker
-                    // advances.
-                    val rewind =
-                        Component.text("\uF803\uF801").font(Key.key("grounds", "menu/space"))
-                    HoverEvent.showText(
-                        Component.text()
-                            .append(marker)
-                            .append(rewind)
-                            .append(Component.text(tooltip))
-                            .build()
-                    )
-                } else
+                if (tooltip != null) HoverEvent.showText(tooltip(dy))
+                else {
+                    val marker =
+                        Component.text(String(CharArray(5) { (0xE000 + group * 5 + it).toChar() }))
+                            .font(Key.key("grounds", "menu/control_hover"))
+                            .color(payload)
+                            .shadowColor(ShadowColor.none())
                     HoverEvent.showItem(
                         Key.key("minecraft", "paper"),
                         1,
@@ -371,6 +408,7 @@ internal class DialogCanvas(
                                 dataComponentValue("grounds:control"),
                         ),
                     )
+                }
             val hit =
                 Component.text(
                         (0xE000 + index * 16 + offset)

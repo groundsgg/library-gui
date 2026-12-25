@@ -61,7 +61,7 @@ object GameDialog {
         return canvas.render()
     }
 
-    fun searchPanel(title: String, hint: String): Component {
+    fun searchPanel(title: String, hint: String, navigation: DialogNavigation? = null): Component {
         // FocusableTextWidget rewraps at the measured width when calculating its height.
         // The last bitmap advances one pixel past its ink. Keep this inside both passes.
         val canvas =
@@ -84,19 +84,25 @@ object GameDialog {
                 compass(base, 0, 45, 3)
                 compass(base + 1, width - 3, 45, 3)
             }
-            label(title, Rect(9, 3, width - 18, 32), DialogFont.HEADER)
+            titleBar(title, navigation, width)
             compass(0xE092, 12, 45, 12)
             label(hint, Rect(31, 45, width - 43, 18), DialogFont.HINT, muted, centered = false)
         }
         return canvas.render()
     }
 
-    fun render(model: GameDialogModel): Component = draw(model, false)
+    fun render(model: GameDialogModel, navigation: DialogNavigation? = null): Component =
+        draw(model, false, navigation)
 
     /** Same canvas and artwork as the live view, with inert targets and pending goal strips. */
-    fun loading(model: GameDialogModel): Component = draw(model, true)
+    fun loading(model: GameDialogModel, navigation: DialogNavigation? = null): Component =
+        draw(model, true, navigation)
 
-    private fun draw(model: GameDialogModel, loading: Boolean): Component {
+    private fun draw(
+        model: GameDialogModel,
+        loading: Boolean,
+        navigation: DialogNavigation?,
+    ): Component {
         require(model.tabs.size <= 3 && model.controls.size <= 3)
         val header = model.detail
         val cold = loading && header == null && model.cards.isEmpty()
@@ -132,7 +138,11 @@ object GameDialog {
                 }
         val sectionY = GameGrid.sectionTop(model.featured) + offset
         val belowSection = if (separatePager) 27 else 0
-        val lastBottom = grid.cards.lastOrNull()?.let { it.y + it.height + offset + belowSection }
+        // Keep the panel, page controls and scroll range fixed on a partial final page.
+        val contentBottom =
+            if (grid.pageCount > 1) grid.bodyHeight - 18 - 27
+            else grid.cards.lastOrNull()?.let { it.y + it.height }
+        val lastBottom = contentBottom?.plus(offset + belowSection)
         val footer =
             when {
                 cold -> grid.bodyHeight - 9
@@ -154,7 +164,7 @@ object GameDialog {
                 compass(0xE100 + strip, 192, origin, 189)
             }
             with(CardDialog) { canvas.frame(height, null) }
-            label(model.title, Rect(9, 3, 365, 32), DialogFont.HEADER)
+            titleBar(model.title, navigation)
             if (cold) {
                 for (slot in grid.cards) {
                     for (dy in 0 until slot.height step 9) {
@@ -177,12 +187,16 @@ object GameDialog {
                 if (pendingGoal) goalSkeleton(6, 117, 372)
                 else header.goal?.let { goal(it, 6, 117, 372) }
             }
+            // The overview has a 45px band. Centre the 28px icon between title and cards.
+            val tabY = if (header == null && banner == null) tabsTop + 9 else tabsTop
+            val tabHeight = if (tabY == tabsTop) 36 else 28
+            val iconY = tabY + (tabHeight - 28) / 2
             model.tabs.forEachIndexed { index, tab ->
                 val x = (384 - model.tabs.size * 100) / 2 + index * 100 + 6
                 art(
                     if (tab.selected) DialogArt.TAB_SQUARE_SELECTED else DialogArt.TAB_SQUARE,
                     x + 3,
-                    tabsTop + 4,
+                    iconY,
                 )
                 val icon =
                     when (tab.icon) {
@@ -190,18 +204,18 @@ object GameDialog {
                         DialogIcon.REGION -> DialogArt.NAV_GAMEPLAY
                         else -> DialogArt.GLOBE
                     }
-                art(icon, x + 7, tabsTop + 8)
+                art(icon, x + 7, iconY + 4)
                 label(
                     tab.label,
-                    Rect(x + 36, tabsTop, 60, 36),
+                    Rect(x + 36, tabY, 60, tabHeight),
                     DialogFont.LABEL,
                     if (tab.selected) ink else muted,
                     tab.selected,
                     false,
                 )
                 controlHit(
-                    Rect(x, tabsTop, 94, 36),
-                    Rect(x + 3, tabsTop + 4, 28, 28),
+                    Rect(x, tabY, 94, tabHeight),
+                    Rect(x + 3, iconY, 28, 28),
                     tab.action.takeUnless { tab.selected },
                 )
             }
@@ -407,9 +421,7 @@ object GameDialog {
         return canvas.render()
     }
 
-    /**
-     * Only the illustrated cards use the outline shader. Keep its markers at the tooltip origin.
-     */
+    /** Cards and footer icons share the outline shader. Keep its markers at the tooltip origin. */
     internal val outlineRows =
         List(117) { row ->
             // Each strip carries two segments for each of the four edges.
@@ -421,9 +433,20 @@ object GameDialog {
         height: Int,
         title: String,
         hint: String,
+        panelWidth: Int = 383,
     ): net.kyori.adventure.text.TextComponent {
+        val headerIcon = rect.width == 18 && rect.height == 18
+        val footerIcon = rect.width == 28 && rect.height == 28
+        if (footerIcon) require(rect.y == height - 37 && rect.x in listOf(282, 314, 346))
         val shape =
             when {
+                headerIcon -> rect.x
+                footerIcon ->
+                    when (rect.x) {
+                        314 -> 0
+                        346 -> 1
+                        else -> 2
+                    }
                 rect.height == 81 -> if (rect.width == 372) 7 else if (rect.x == 6) 5 else 6
                 rect.width == 372 -> 2
                 rect.height == 117 -> if (rect.x == 6) 0 else 1
@@ -435,7 +458,17 @@ object GameDialog {
                 DialogFont.HINT.fit(it, 511, false).runs.sumOf { run -> run.advance }
             }
         require(height / 9 < 64)
-        val payload = (width shl 15) or ((rect.y / 9) shl 9) or ((height / 9) shl 3) or shape
+        // Headers encode the panel width and local x. The hovered strip supplies the exact y.
+        val encodedRow =
+            when {
+                headerIcon -> if (panelWidth == SEARCH_WIDTH) 61 else 62
+                footerIcon -> 63
+                else -> rect.y / 9
+            }
+        val payload =
+            (width shl 15) or
+                (encodedRow shl 9) or
+                (if (headerIcon) shape else ((height / 9) shl 3) or shape)
         // Eight 2px glyphs. Cancel their advance so the tooltip text stays flush left.
         return Component.text(outlineRows.first())
             .font(net.kyori.adventure.key.Key.key("grounds", "menu/outline"))

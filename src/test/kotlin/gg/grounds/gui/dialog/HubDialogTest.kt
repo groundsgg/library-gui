@@ -10,8 +10,25 @@ import net.kyori.adventure.text.`object`.ObjectContents
 
 class HubDialogTest {
     @Test
+    fun `title bar keeps back optional and both controls confined to two lines`() {
+        val close = DialogControl("Close", ClickEvent.runCommand("/close"))
+        val back = DialogControl("Back", ClickEvent.runCommand("/back"))
+        for (previous in listOf(null, back)) {
+            val canvas = DialogCanvas(36, interactive = false)
+            canvas.titleBar("Grounds", DialogNavigation(close, previous))
+            val clicks = canvas.render().children().filter { it.clickEvent() != null }
+            assertTrue(clicks.all { it.hoverEvent() != null })
+            assertTrue(clicks.all { it.font()?.value() == "menu/nav_hit" })
+            assertEquals(18, clicks.count { it.clickEvent() == close.action })
+            assertEquals(
+                if (previous == null) 0 else 18,
+                clicks.count { it.clickEvent() == back.action },
+            )
+        }
+    }
+
+    @Test
     fun `home renders only the supplied targets at every recommendation count`() {
-        val head = ObjectContents.playerHead().id(UUID.randomUUID()).hat(true).build()
         val actions = List(8) { ClickEvent.runCommand("/open$it") }
         fun card(i: Int) = DialogCard("Lobby", "Europa", action = actions[i])
         fun button(i: Int) = DialogControl("Button", actions[i])
@@ -28,20 +45,54 @@ class HubDialogTest {
                     2,
                     button(4),
                     button(5),
-                    head,
                 )
-            val face = result.children().filterIsInstance<ObjectComponent>().single()
+            assertTrue(result.children().none { it is ObjectComponent })
             val targets = result.children().filter { it.clickEvent() != null }
             assertTrue(targets.all { it.hoverEvent() != null })
-            assertEquals(head, face.contents())
+            for (action in actions.slice(4..5)) {
+                // The first pixel ends a line, then three complete 9px lines follow.
+                assertEquals(16, targets.count { it.clickEvent() == action })
+            }
             assertEquals(count * 45, targets.count { it.font()?.value() == "menu/outline_hit" })
-            assertEquals(0xfefdfa, face.color()?.value())
-            assertEquals(null, face.clickEvent())
             assertEquals(
                 actions.take(6 + count).toSet(),
                 result.children().mapNotNull { it.clickEvent() }.toSet(),
             )
         }
+    }
+
+    @Test
+    fun `pack avatars skip native player textures on both lists and profiles`() {
+        val head = ObjectContents.playerHead().id(UUID.randomUUID()).build()
+        val list =
+            HubDialog.people(
+                "Party",
+                listOf(DialogCard("Finn", "Member")),
+                listOf(1),
+                "",
+                "",
+                emptyList(),
+                listOf(head),
+                packAvatars = true,
+            )
+        val profile =
+            HubDialog.profile(
+                "Finn",
+                head,
+                "",
+                "",
+                "",
+                emptyList(),
+                "",
+                emptyList(),
+                "",
+                emptyList(),
+                emptySet(),
+                packAvatars = true,
+            )
+        for (page in listOf(list, profile)) assertTrue(
+            page.children().none { it is ObjectComponent }
+        )
     }
 
     @Test
