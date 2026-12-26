@@ -100,6 +100,14 @@ internal enum class DialogArt(
     }
 }
 
+/** Paint-only snapshot. No hit strips, callback keys or hover data survive. */
+class DialogBackdrop internal constructor(private val paint: (Int) -> Component) {
+    // The title shares its row with the client's 30px info control.
+    fun title(): Component = paint(CardGrid.WIDTH - 30)
+
+    internal fun beforeInput(): Component = paint((CardGrid.WIDTH - GameDialog.SEARCH_WIDTH) / 2)
+}
+
 internal class DialogCanvas(
     height: Int,
     private val interactive: Boolean = true,
@@ -446,6 +454,45 @@ internal class DialogCanvas(
                     .hoverEvent(HoverEvent.showText(tooltip(row)))
             lines[y / 9 - 1].scanlines += Draw(rect.x, rect.width, hit)
         }
+    }
+
+    fun backdrop(): DialogBackdrop? {
+        // Never reference a missing font variant if a future view grows taller.
+        if (lines.size > 48) return null
+        return DialogBackdrop { advance -> paintBackdrop(advance) }
+    }
+
+    private fun paintBackdrop(advanceTo: Int): Component {
+        val body = Component.text()
+        var cursor = 0
+        for ((i, line) in lines.withIndex()) {
+            for ((x, advance, part) in line.art + line.labels) {
+                val key = part.font() ?: continue
+                if (key.namespace() != "grounds") continue
+                val color = part.color() ?: NamedTextColor.WHITE
+                body.move(x - cursor)
+                // Use a single middle baseline per text row for the dimmed background.
+                val font = key.value()
+                val variant =
+                    if (font.startsWith("menu/concept_")) {
+                        font.dropLast(1) + "4"
+                    } else font
+                body.append(
+                    part
+                        .font(Key.key("grounds", "popup/$i/$variant"))
+                        .color(
+                            TextColor.color(
+                                color.red() * 3 / 5,
+                                color.green() * 3 / 5,
+                                color.blue() * 3 / 5,
+                            )
+                        )
+                )
+                cursor = x + advance
+            }
+        }
+        body.move(advanceTo - cursor)
+        return body.build()
     }
 
     fun render(): Component {

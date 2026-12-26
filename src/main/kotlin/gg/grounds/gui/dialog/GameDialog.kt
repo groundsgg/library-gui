@@ -37,8 +37,9 @@ object GameDialog {
      * clip. Its 30 px neighbour (gap + info icon) centres the complete 252 px frame. E150..E154 and
      * E157 extend the frame from y=110 to y=128 relative to the body.
      */
-    fun searchTitle(title: String): Component {
-        val width = SEARCH_WIDTH - 30
+    fun searchTitle(title: String, background: DialogBackdrop? = null): Component {
+        val width =
+            SEARCH_WIDTH - 30 + if (background == null) 0 else (CardGrid.WIDTH - SEARCH_WIDTH) / 2
         val canvas = DialogCanvas(9, interactive = false, lineWidth = width)
         with(canvas) {
             compass(0xE157, 3, 0, 189)
@@ -49,6 +50,15 @@ object GameDialog {
             for (x in 9 until SEARCH_WIDTH - 9 step 9) compass(0xE153, x, 0, 9)
             compass(0xE154, SEARCH_WIDTH - 9, 0, 9)
             label(title, Rect(0, 0, width, 9), DialogFont.LABEL, shadow = true)
+        }
+        if (background != null) {
+            val shifted =
+                canvas.render().children().map { c ->
+                    if (c.font()?.value() == "menu/compass")
+                        c.font(net.kyori.adventure.key.Key.key("grounds", "popup/footer"))
+                    else c
+                }
+            return background.beforeInput().append(Component.empty().children(shifted))
         }
         return canvas.render()
     }
@@ -91,8 +101,11 @@ object GameDialog {
         return canvas.render()
     }
 
-    fun render(model: GameDialogModel, navigation: DialogNavigation? = null): Component =
-        draw(model, false, navigation)
+    fun render(
+        model: GameDialogModel,
+        navigation: DialogNavigation? = null,
+        backdrop: ((DialogBackdrop?) -> Unit)? = null,
+    ): Component = draw(model, false, navigation, backdrop)
 
     /** Same canvas and artwork as the live view, with inert targets and pending goal strips. */
     fun loading(model: GameDialogModel, navigation: DialogNavigation? = null): Component =
@@ -102,6 +115,7 @@ object GameDialog {
         model: GameDialogModel,
         loading: Boolean,
         navigation: DialogNavigation?,
+        backdrop: ((DialogBackdrop?) -> Unit)? = null,
     ): Component {
         require(model.tabs.size <= 3 && model.controls.size <= 3)
         val header = model.detail
@@ -418,6 +432,7 @@ object GameDialog {
                 }
             }
         }
+        backdrop?.invoke(canvas.backdrop())
         return canvas.render()
     }
 

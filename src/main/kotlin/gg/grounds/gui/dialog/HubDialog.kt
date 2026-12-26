@@ -187,6 +187,7 @@ object HubDialog {
         packAvatars: Boolean = false,
         feedback: String? = null,
         feedbackError: Boolean = false,
+        backdrop: ((DialogBackdrop?) -> Unit)? = null,
     ): Component {
         require(cards.size <= 6 && cards.size == palette.size && controls.size <= 8)
         require(tabs.size <= 3)
@@ -281,6 +282,7 @@ object HubDialog {
                 buttons(controls, actions + headingHeight, danger)
             }
         }
+        backdrop?.invoke(canvas.backdrop())
         return canvas.render()
     }
 
@@ -320,6 +322,7 @@ object HubDialog {
         navigation: DialogNavigation? = null,
         icons: Map<String, ProfileIcon> = emptyMap(),
         packAvatars: Boolean = false,
+        backdrop: ((DialogBackdrop?) -> Unit)? = null,
     ): Component {
         val rows = if (games.isEmpty() && stats.isEmpty()) 0 else if (games.size > 2) 2 else 1
         val actions = 144 + if (rows == 0) 0 else 18 + rows * 45
@@ -408,6 +411,7 @@ object HubDialog {
                 buttons(controls, actions + 18, danger)
             }
         }
+        backdrop?.invoke(canvas.backdrop())
         return canvas.render()
     }
 

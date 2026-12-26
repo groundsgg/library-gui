@@ -10,6 +10,15 @@ import net.kyori.adventure.text.event.ClickEvent
 
 class CardDialogTest {
     @Test
+    fun `apostrophes share the surrounding bitmap font and baseline`() {
+        for (font in DialogFont.entries) {
+            val text = font.fit("Online player’s name", 228, false)
+            assertFalse(text.runs.single().vanilla)
+            assertEquals("Online player's name", text.runs.single().content)
+        }
+    }
+
+    @Test
     fun `only the current page and enabled controls carry actions`() {
         val cards = (1..9).map { DialogCard("Lobby $it", "–", it == 2, action("lobby$it")) }
         val model =

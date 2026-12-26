@@ -10,6 +10,20 @@ import net.kyori.adventure.text.`object`.ObjectContents
 
 class HubDialogTest {
     @Test
+    fun `popup retains the last frame row after feedback but discards background actions`() {
+        val canvas = DialogCanvas(324)
+        canvas.titleBar(
+            "Friends",
+            DialogNavigation(DialogControl("Close", ClickEvent.runCommand("/close"))),
+        )
+        canvas.art(DialogArt.BOTTOM_RIGHT, 374, 315)
+        val layer = requireNotNull(canvas.backdrop()).title().children()
+        assertTrue(layer.any { it.font()?.value() == "popup/35/menu/art" })
+        assertTrue(layer.none { it.clickEvent() != null || it.hoverEvent() != null })
+        assertEquals(null, DialogCanvas(49 * 9).backdrop())
+    }
+
+    @Test
     fun `title bar keeps back optional and both controls confined to two lines`() {
         val close = DialogControl("Close", ClickEvent.runCommand("/close"))
         val back = DialogControl("Back", ClickEvent.runCommand("/back"))
