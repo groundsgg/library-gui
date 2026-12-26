@@ -4,11 +4,49 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.ObjectComponent
 import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.`object`.ObjectContents
+import net.minestom.server.adventure.MinestomDataComponentValue
 
 class HubDialogTest {
+    @Test
+    fun `both confirmation outlines use the full dialog coordinates`() {
+        val buttons =
+            listOf("Cancel", "Remove").map { DialogControl(it, ClickEvent.runCommand("/$it")) }
+        for (modal in listOf(false, true)) {
+            val body =
+                HubDialog.people(
+                    "Remove",
+                    emptyList(),
+                    emptyList(),
+                    "Remove Finn?",
+                    "",
+                    buttons,
+                    modal = modal,
+                )
+            val rows = if (modal) 19 else 14
+            assertEquals(rows - 1, body.children().count { it == Component.newline() })
+            buttons.forEachIndexed { index, button ->
+                val hits = body.children().filter { it.clickEvent() == button.action }
+                assertTrue(hits.isNotEmpty())
+                for (hit in hits) {
+                    val hover = hit.hoverEvent()!!.value() as HoverEvent.ShowItem
+                    val item =
+                        hover.dataComponents().getValue(Key.key("minecraft", "item_name"))
+                            as MinestomDataComponentValue
+                    val payload = (item.value() as Component).color()!!.value()
+                    assertEquals(6 + 189 * index, payload ushr 15)
+                    assertEquals(if (modal) 135 else 90, (payload ushr 6) and 511)
+                    assertEquals(rows, payload and 63)
+                }
+            }
+        }
+    }
+
     @Test
     fun `popup retains the last frame row after feedback but discards background actions`() {
         val canvas = DialogCanvas(324)

@@ -113,6 +113,7 @@ internal class DialogCanvas(
     private val interactive: Boolean = true,
     private val lineWidth: Int = CardGrid.WIDTH,
     private val horizontalPadding: Int = 0,
+    private val leadingRows: Int = 0,
 ) {
     private data class Draw(val x: Int, val advance: Int, val component: Component)
 
@@ -388,8 +389,11 @@ internal class DialogCanvas(
                 (target.bottom % 9 == 0 ||
                     (target.y % 9 == 0 && face.width == 28 && target.height == 28))
         )
-        require(face.x in 0..511 && face.y in 0..511 && lines.size < 64)
-        val payload = TextColor.color((face.x shl 15) or (face.y shl 6) or lines.size)
+        // The shader positions the face relative to the full scrollable body.
+        val bodyY = face.y + leadingRows * CardGrid.LINE_HEIGHT
+        val bodyRows = lines.size + leadingRows
+        require(face.x in 0..511 && bodyY in 0..511 && bodyRows < 64)
+        val payload = TextColor.color((face.x shl 15) or (bodyY shl 6) or bodyRows)
         val font = Key.key("grounds", "menu/control_hit")
         for (dy in 0 until target.height) {
             // Strips are aligned to the canvas, including faces that begin mid-line.
@@ -497,6 +501,7 @@ internal class DialogCanvas(
 
     fun render(): Component {
         val body = Component.text()
+        repeat(leadingRows) { body.append(Component.newline()) }
         for ((index, line) in lines.withIndex()) {
             if (index > 0) body.append(Component.newline())
             var cursor = -horizontalPadding

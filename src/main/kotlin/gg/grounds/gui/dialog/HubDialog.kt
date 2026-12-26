@@ -187,6 +187,7 @@ object HubDialog {
         packAvatars: Boolean = false,
         feedback: String? = null,
         feedbackError: Boolean = false,
+        modal: Boolean = false,
         backdrop: ((DialogBackdrop?) -> Unit)? = null,
     ): Component {
         require(cards.size <= 6 && cards.size == palette.size && controls.size <= 8)
@@ -206,7 +207,7 @@ object HubDialog {
                     compact -> 36
                     else -> headingHeight + ((controls.size + 1) / 2) * 27
                 }
-        val canvas = DialogCanvas(height)
+        val canvas = DialogCanvas(height, leadingRows = if (modal) 5 else 0)
         with(canvas) {
             for (row in 0 until (height - 45) / 9) {
                 compass(0xE100 + row, 3, 36, 189)
