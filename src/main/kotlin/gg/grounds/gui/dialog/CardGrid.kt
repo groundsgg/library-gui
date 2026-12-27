@@ -20,8 +20,17 @@ object CardGrid {
     internal const val CONTENT_TOP = 108
     internal const val ROW_HEIGHT = 36
     internal const val CONTROL_ROW_HEIGHT = 27
-    private const val CARD_WIDTH = 183
-    private const val GUTTER = 6
+    internal const val GUTTER = 6
+    internal const val PREVIOUS_X = GUTTER
+    internal const val NEXT_X = WIDTH - GUTTER - 96
+    internal const val CARD_WIDTH = 183
+    internal const val COLUMN_STEP = CARD_WIDTH + GUTTER
+    internal const val ROW_STEP = ROW_HEIGHT + LINE_HEIGHT
+    internal const val HEADING_HEIGHT = 3 * LINE_HEIGHT
+    internal const val TEXT_INSET = 39
+
+    // Measure the painted bottom, including descenders, in the active bitmap font.
+    internal fun headingY(top: Int, inkHeight: Int) = top + HEADING_HEIGHT - 12 - inkHeight
 
     fun layout(count: Int, pageIndex: Int): GridLayout {
         require(count >= 0) { "Card count must be non-negative" }
@@ -34,7 +43,7 @@ object CardGrid {
             List(visible) { slot ->
                 CardBounds(
                     first + slot,
-                    GUTTER + slot % 2 * (CARD_WIDTH + GUTTER),
+                    GUTTER + slot % 2 * COLUMN_STEP,
                     CONTENT_TOP + slot / 2 * ROW_HEIGHT,
                     CARD_WIDTH,
                     ROW_HEIGHT,

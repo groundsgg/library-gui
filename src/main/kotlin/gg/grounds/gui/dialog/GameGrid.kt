@@ -41,7 +41,7 @@ object GameGrid {
     internal fun sectionTop(featured: Int) =
         TOP + if (featured > 0) FEATURE_HEIGHT + SECTION_GAP else 0
 
-    private fun listTop(featured: Int) = sectionTop(featured) + 18 + SECTION_GAP
+    private fun listTop(featured: Int) = sectionTop(featured) + CardGrid.HEADING_HEIGHT
 
     fun layout(count: Int, featured: Int, page: Int): GridLayout {
         require(count >= 0 && featured in 0..2)
@@ -57,7 +57,7 @@ object GameGrid {
                 else if (slot < highlights)
                     CardBounds(
                         slot,
-                        6 + slot * 189,
+                        CardGrid.GUTTER + slot * CardGrid.COLUMN_STEP,
                         TOP,
                         if (highlights == 1) 372 else 183,
                         FEATURE_HEIGHT,
@@ -66,14 +66,14 @@ object GameGrid {
                     val pos = slot - highlights
                     CardBounds(
                         first + slot,
-                        6 + pos % 2 * 189,
+                        CardGrid.GUTTER + pos % 2 * CardGrid.COLUMN_STEP,
                         listTop(large) + pos / 2 * 63,
                         183,
                         54,
                     )
                 }
             }
-        return grid(current, pages, first, cards)
+        return grid(current, pages, first, cards, listTop(large) + (capacity / 2 - 1) * 63 + 54)
     }
 
     /** Detail coordinates are relative to the bottom of the optional goal, tabs and status. */
@@ -94,21 +94,22 @@ object GameGrid {
                 CardBounds(
                     first + slot,
                     6 + slot % columns * step,
-                    slot / columns * 45,
-                    step - 6,
-                    36,
+                    slot / columns * CardGrid.ROW_STEP,
+                    step - CardGrid.GUTTER,
+                    CardGrid.ROW_HEIGHT,
                 )
             }
-        return grid(current, pages, first, bounds)
+        return grid(current, pages, first, bounds, 2 * CardGrid.ROW_STEP + CardGrid.ROW_HEIGHT)
     }
 
-    private fun grid(page: Int, pages: Int, first: Int, cards: List<CardBounds>) =
+    private fun grid(page: Int, pages: Int, first: Int, cards: List<CardBounds>, fullBottom: Int) =
         GridLayout(
             page,
             pages,
             first,
             cards,
             cards.distinctBy { it.y }.size,
-            (cards.lastOrNull()?.let { it.y + it.height } ?: 72) + 18 + if (pages > 1) 27 else 0,
+            if (pages > 1) fullBottom + 18 + 27
+            else (cards.lastOrNull()?.let { it.y + it.height } ?: 72) + 18,
         )
 }

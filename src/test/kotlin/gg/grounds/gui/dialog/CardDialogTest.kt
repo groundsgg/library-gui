@@ -10,6 +10,15 @@ import net.kyori.adventure.text.event.ClickEvent
 
 class CardDialogTest {
     @Test
+    fun `apostrophes share the surrounding bitmap font and baseline`() {
+        for (font in DialogFont.entries) {
+            val text = font.fit("Online player’s name", 228, false)
+            assertFalse(text.runs.single().vanilla)
+            assertEquals("Online player's name", text.runs.single().content)
+        }
+    }
+
+    @Test
     fun `only the current page and enabled controls carry actions`() {
         val cards = (1..9).map { DialogCard("Lobby $it", "–", it == 2, action("lobby$it")) }
         val model =
@@ -139,7 +148,7 @@ class CardDialogTest {
         for (page in 0..1) {
             val nodes = parts(CardDialog.render(model.copy(pageIndex = page)))
             assertEquals(
-                listOf(0xe000, 0xe010),
+                listOf(0xe004, 0xe014), // Both icons sit four pixels below the line-aligned square.
                 nodes
                     .filter { it.font()?.value() == "menu/selector" }
                     .map { it.content().single().code },
@@ -235,16 +244,273 @@ class CardDialogTest {
                 )
                 assertEquals(
                     if ((page + 1) * 8 < count) action("next") else null,
-                    clickAt(body, 260, footer + offset),
+                    clickAt(body, 300, footer + offset),
                 )
             }
-            assertEquals(null, clickAt(body, 260, footer + 27))
+            assertEquals(null, clickAt(body, 300, footer + 27))
             assertEquals(
                 if ((page + 1) * 8 < count) action("next") else null,
-                clickAt(body, 260, footer + 1),
+                clickAt(body, 300, footer + 1),
             )
             if (count <= 1 || page == 2) assertEquals(null, clickAt(body, 30, footer - 1))
         }
+    }
+
+    @Test
+    fun `hub hit strips end at the visible controls and never bridge the gaps`() {
+        val body =
+            HubDialog.render(
+                "Spielen",
+                control("games"),
+                listOf(
+                    GameCard("bedwars", "BedWars", action = action("bed")),
+                    GameCard("duel", "Duelle", action = action("duel")),
+                ),
+                "Community",
+                DialogCard("Freunde", "", action = action("friends")),
+                DialogCard("Party", "", action = action("party")),
+                DialogCard("Lobby", "", action = action("lobby")),
+                2,
+                control("profile"),
+                control("settings"),
+                navigation = DialogNavigation(control("close")),
+            )
+        fun check(key: String, x: Int, y: Int, w: Int, h: Int) {
+            for (px in listOf(x, x + w - 1)) for (py in listOf(y, y + h - 1)) assertEquals(
+                action(key),
+                clickAt(body, px, py),
+                key,
+            )
+            for (px in listOf(x - 1, x + w)) assertEquals(null, clickAt(body, px, y + h / 2), key)
+            for (py in listOf(y - 1, y + h)) assertEquals(null, clickAt(body, x + w / 2, py), key)
+        }
+        check("close", 353, 9, 18, 18)
+        assertEquals(null, clickAt(body, 20, 18))
+        check("games", 300, 40, 78, 18)
+        check("bed", 6, 63, 183, 81)
+        check("duel", 195, 63, 183, 81)
+        check("friends", 6, 180, 183, 36)
+        check("party", 195, 180, 183, 36)
+        check("lobby", 6, 225, 372, 36)
+        assertEquals(null, clickAt(body, 192, 288))
+        check("profile", 314, 269, 28, 28)
+        check("settings", 346, 269, 28, 28)
+    }
+
+    @Test
+    fun `current world and labels are inert while the region square is active`() {
+        val cards = List(9) { DialogCard("Lobby", "", it == 0, action("join$it")) }
+        val model =
+            DialogModel(
+                "Lobby",
+                listOf(
+                    DialogTab("Lobbys", true, icon = DialogIcon.LOBBY),
+                    DialogTab("Regionen", false, action("map"), DialogIcon.GLOBE),
+                ),
+                cards,
+            )
+        val body = CardDialog.renderLobbies(model, (1..9).toList())
+        assertEquals(action("map"), clickAt(body, 250, 57))
+        assertEquals(null, clickAt(body, 250, 85))
+        assertEquals(null, clickAt(body, 90, 120))
+        assertEquals(action("join1"), clickAt(body, 220, 120))
+        assertFalse(action("join8") in events(body))
+    }
+
+    @Test
+    fun `a single region uses a heading with no dead tab and keeps gaps inert`() {
+        val cards = List(9) { DialogCard("Lobby", "", false, action("join$it")) }
+        val model =
+            DialogModel(
+                "Lobby",
+                listOf(DialogTab("Europa", true, icon = DialogIcon.LOBBY)),
+                cards,
+                reserveFullPage = true,
+            )
+        val body = CardDialog.renderLobbies(model, (1..9).toList())
+        assertEquals(null, clickAt(body, 90, 54))
+        assertEquals(action("join0"), clickAt(body, 90, 72))
+        assertEquals(null, clickAt(body, 90, 108))
+        assertEquals(null, clickAt(body, 90, 116))
+        assertEquals(action("join2"), clickAt(body, 90, 117))
+        val last = CardDialog.renderLobbies(model.copy(pageIndex = 1), (1..9).toList())
+        assertEquals(action("join8"), clickAt(last, 90, 72))
+        assertEquals(null, clickAt(last, 90, 117))
+    }
+
+    @Test
+    fun `social navigation links inactive icons and captions but leaves gaps inert`() {
+        val body =
+            HubDialog.people(
+                "Friends",
+                emptyList(),
+                emptyList(),
+                "Empty",
+                "Actions",
+                emptyList(),
+                tabs =
+                    linkedMapOf(
+                        HubDialog.SocialTab.FRIENDS to DialogControl("Friends"),
+                        HubDialog.SocialTab.REQUESTS to
+                            DialogControl("Requests", action("requests")),
+                        HubDialog.SocialTab.SENT to DialogControl("Sent", action("sent")),
+                    ),
+            )
+        assertEquals(null, clickAt(body, 72, 45))
+        assertEquals(null, clickAt(body, 178, 44))
+        assertEquals(action("requests"), clickAt(body, 178, 45))
+        assertEquals(action("requests"), clickAt(body, 205, 72))
+        assertEquals(null, clickAt(body, 206, 45))
+        assertEquals(null, clickAt(body, 192, 73))
+        assertEquals(action("sent"), clickAt(body, 312, 45))
+        assertEquals(action("requests"), clickAt(body, 192, 82))
+        assertEquals(null, clickAt(body, 72, 82))
+        assertEquals(null, clickAt(body, 252, 82))
+    }
+
+    @Test
+    fun `profile favourites share column and row gaps with player cards`() {
+        val body =
+            HubDialog.profile(
+                "Finn",
+                net.kyori.adventure.text.`object`.ObjectContents.playerHead()
+                    .id(java.util.UUID.randomUUID())
+                    .build(),
+                "Online",
+                "",
+                "Games",
+                List(3) {
+                    if (it == 2)
+                        GameCard("survivalgames", "SurvivalGames", action = action("game2"))
+                    else GameCard("bedwars", "BedWars", action = action("game$it"))
+                },
+                "Time",
+                emptyList(),
+                "Actions",
+                emptyList(),
+                emptySet(),
+            )
+        assertEquals(null, clickAt(body, 20, 170))
+        assertEquals(action("game0"), clickAt(body, 105, 171))
+        for (x in 106..111) assertEquals(null, clickAt(body, x, 171))
+        assertEquals(action("game1"), clickAt(body, 112, 171))
+        for (y in 207..215) assertEquals(null, clickAt(body, 20, y))
+        assertEquals(action("game2"), clickAt(body, 20, 216))
+        val tooltip =
+            hitStrips(body).first { it.clickEvent() == action("game2") }.hoverEvent()!!.value()
+                as Component
+        assertTrue("SurvivalGames" in texts(tooltip))
+    }
+
+    @Test
+    fun `profile actions only use icon targets and keep their tooltips`() {
+        val body =
+            HubDialog.profile(
+                "Finn",
+                net.kyori.adventure.text.`object`.ObjectContents.playerHead()
+                    .id(java.util.UUID.randomUUID())
+                    .build(),
+                "Online",
+                "",
+                "Games",
+                emptyList(),
+                "Time",
+                emptyList(),
+                "Actions",
+                listOf(control("message"), control("invite"), control("remove")),
+                setOf("remove"),
+                icons =
+                    mapOf(
+                        "message" to HubDialog.ProfileIcon.MESSAGE,
+                        "invite" to HubDialog.ProfileIcon.INVITE,
+                        "remove" to HubDialog.ProfileIcon.REMOVE,
+                    ),
+            )
+        assertEquals(null, clickAt(body, 170, 166))
+        assertEquals(null, clickAt(body, 260, 166))
+        assertFalse("message" in texts(body))
+        assertEquals(null, clickAt(body, 280, 166))
+        for ((i, key) in listOf("message", "invite", "remove").withIndex()) {
+            val x = 54 + i * 124
+            val tooltip =
+                hitStrips(body).first { it.clickEvent() == action(key) }.hoverEvent()!!.value()
+                    as Component
+            assertTrue(key in texts(tooltip))
+            assertEquals(action(key), clickAt(body, x, 152))
+            assertEquals(action(key), clickAt(body, x + 27, 179))
+            assertEquals(null, clickAt(body, x + 28, 166))
+            assertEquals(null, clickAt(body, x, 180))
+        }
+    }
+
+    @Test
+    fun `party footer keeps invite and disband inside separate icon squares`() {
+        val body =
+            HubDialog.people(
+                "Party",
+                List(4) { DialogCard("Name", "") },
+                List(4) { 1 },
+                "",
+                "Actions",
+                listOf(control("invite"), control("disband")),
+                tabs = mapOf(HubDialog.SocialTab.PARTY to DialogControl("Party")),
+                danger = setOf("disband"),
+            )
+        assertEquals(action("invite"), clickAt(body, 160, 197))
+        assertEquals(action("invite"), clickAt(body, 187, 224))
+        assertEquals(null, clickAt(body, 188, 210))
+        assertEquals(action("disband"), clickAt(body, 330, 210))
+        assertEquals(null, clickAt(body, 345, 210))
+        assertEquals(action("disband"), clickAt(body, 346, 197))
+        assertEquals(action("disband"), clickAt(body, 373, 224))
+        assertEquals(null, clickAt(body, 374, 210))
+        assertEquals(null, clickAt(body, 360, 225))
+    }
+
+    @Test
+    fun `partial pages keep navigation anchored without stale player targets`() {
+        val pager = DialogPagination("Page", control("previous"), control("next"))
+        fun roster(size: Int) =
+            HubDialog.people(
+                "Friends",
+                List(size) { DialogCard("Name", "", action = action("player$it")) },
+                List(size) { 0 },
+                "",
+                "Actions",
+                listOf(control("refresh")),
+                pager = pager,
+            )
+        val full = roster(6)
+        val partial = roster(1)
+        assertEquals(action("player5"), clickAt(full, 200, 140))
+        assertEquals(null, clickAt(partial, 200, 140))
+        for (page in listOf(full, partial)) {
+            assertEquals(action("previous"), clickAt(page, 10, 180))
+            assertEquals(action("next"), clickAt(page, 300, 180))
+            assertEquals(action("refresh"), clickAt(page, 180, 225))
+        }
+        fun lines(body: Component) = texts(body).count { it == "\n" }
+        assertEquals(lines(full), lines(partial))
+        val cards = List(7) { GameCard("bedwars", "Game", "") }
+        for (featured in 0..2) {
+            val model = GameDialogModel("Games", emptyList(), cards, featured, pagination = pager)
+            assertEquals(
+                lines(GameDialog.render(model)),
+                lines(GameDialog.render(model.copy(pageIndex = 1))),
+            )
+        }
+        val model =
+            GameDialogModel(
+                "Detail",
+                emptyList(),
+                cards,
+                detail = cards.first(),
+                pagination = pager,
+            )
+        assertEquals(
+            lines(GameDialog.render(model)),
+            lines(GameDialog.render(model.copy(pageIndex = 2))),
+        )
     }
 
     private fun assertClear(body: Component, top: Int, height: Int) {
@@ -281,11 +547,21 @@ class CardDialogTest {
                 continue
             }
             val action = part.clickEvent() ?: continue
-            if (part.font()?.value() == "menu/control_hit") {
-                val glyph = part.content().single().code - 0xE000
-                val width = listOf(36, 78, 80, 94, 96, 108, 144)[glyph / 16]
-                val top = (line + 1) * 9 + glyph % 16
-                val height = if (glyph % 16 == 8) 1 else 2
+            if (part.font()?.value() == "menu/nav_hit") {
+                val row = (line + 1) * 9 + part.content().single().code - 0xe000
+                if (y == row && x in cursor until cursor + 18) return action
+                cursor += 18
+                continue
+            }
+            if (part.font()?.value() in listOf("menu/control_hit", "menu/outline_hit")) {
+                val glyph = part.content().first().code - 0xE000
+                val widths =
+                    if (part.font()?.value() == "menu/control_hit")
+                        listOf(36, 78, 80, 94, 96, 108, 144, 28, 100, 183, 186)
+                    else listOf(183, 186)
+                val width = widths[glyph / 16] * part.content().length
+                val top = (line + 1) * 9 + (glyph % 16) % 9
+                val height = if (glyph % 16 >= 8) 1 else 2
                 if (y in top until top + height && x in cursor until cursor + width) return action
                 cursor += width
                 continue

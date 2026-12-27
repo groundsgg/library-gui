@@ -51,6 +51,8 @@ internal enum class DialogFont(private val role: String) {
         val glyphs =
             normalized.codePoints().toArray().map { codePoint ->
                 when {
+                    // Vanilla punctuation ignores our per-line vertical offset.
+                    codePoint == '’'.code -> '\''.code
                     codePoint in metrics || codePoint in PUNCTUATION -> codePoint
                     Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) ->
                         ' '.code
@@ -124,7 +126,6 @@ internal enum class DialogFont(private val role: String) {
                 '–'.code to Glyph(7, Rect(0, 3, 6, 1), vanilla = true),
                 '—'.code to Glyph(9, Rect(0, 3, 8, 1), vanilla = true),
                 '…'.code to Glyph(8, Rect(0, 6, 7, 1), vanilla = true),
-                '’'.code to Glyph(3, Rect(0, 0, 2, 3), vanilla = true),
             )
     }
 }
