@@ -21,10 +21,20 @@ object HubDialog {
         }
     }
 
-    internal fun DialogCanvas.heading(text: String, y: Int, end: Int, start: Int = 6) {
-        val rect = Rect(start, y, end - start - 7, 18)
+    internal fun DialogCanvas.heading(
+        text: String,
+        y: Int,
+        end: Int,
+        start: Int = 6,
+        aboveCards: Boolean = false,
+    ) {
+        val width = end - start - 7
+        val ink = DialogFont.LABEL.fit(text, width, false).ink
+        val rect =
+            if (aboveCards) Rect(start, CardGrid.headingY(y, ink.height), width, ink.height)
+            else Rect(start, y, width, 18)
         label(text, rect, DialogFont.LABEL, TextColor.color(0x343238), centered = false)
-        rule(start + 7 + DialogFont.LABEL.fit(text, rect.width, false).ink.width, end, y + 9)
+        rule(start + 7 + ink.width, end, y + 9)
     }
 
     fun render(
@@ -41,8 +51,11 @@ object HubDialog {
         navigation: DialogNavigation? = null,
     ): Component {
         require(games.size <= 2)
-        val section = if (games.isEmpty()) 72 else 162
-        val height = section + 162
+        val gamesTop = 36 + CardGrid.HEADING_HEIGHT
+        val communityTop = gamesTop + if (games.isEmpty()) 0 else 81 + CardGrid.LINE_HEIGHT
+        val socialTop = communityTop + CardGrid.HEADING_HEIGHT
+        val lobbyTop = socialTop + CardGrid.ROW_STEP
+        val height = lobbyTop + CardGrid.ROW_HEIGHT + 45
         val canvas = DialogCanvas(height)
         with(canvas) {
             for (row in 0 until (height - 45) / 9) {
@@ -51,12 +64,13 @@ object HubDialog {
             }
             with(CardDialog) { canvas.frame(height, null) }
             titleBar("Grounds", navigation)
-            heading(play, 45, 294)
-            val browse = Rect(300, 45, 78, 18)
-            hub(34, browse.x, browse.y, browse.width)
+            // Both rules sit two font rows above their cards. Align the ink with the rule.
+            heading(play, gamesTop - CardGrid.HEADING_HEIGHT, 294, aboveCards = true)
+            val browse = Rect(300, 40, 78, 18)
+            hub(34, browse.x, 36, browse.width)
             label(
                 all.label,
-                Rect(302, 45, 61, 18),
+                Rect(302, browse.y, 61, 18),
                 DialogFont.LABEL,
                 TextColor.color(0xffefc6),
                 shadow = true,
@@ -64,7 +78,13 @@ object HubDialog {
             controlHit(browse, all.action)
             games.forEachIndexed { i, card ->
                 val wide = games.size == 1
-                val rect = Rect(6 + 189 * i, 72, if (wide) 372 else 183, 81)
+                val rect =
+                    Rect(
+                        CardGrid.GUTTER + CardGrid.COLUMN_STEP * i,
+                        gamesTop,
+                        if (wide) 372 else 183,
+                        81,
+                    )
                 val code = 48 + 3 * GameDialog.modes.indexOf(card.id).coerceAtLeast(0)
                 if (wide) {
                     hub(code + 1, rect.x, rect.y, 186)
@@ -101,34 +121,23 @@ object HubDialog {
                     tooltip.build()
                 }
             }
-            heading(community, section, 378)
+            heading(community, communityTop, 378, aboveCards = true)
+            val statusFont = detailFont(CardGrid.CARD_WIDTH, friends, party)
             fun social(card: DialogCard, x: Int, partyCard: Boolean) {
-                val y = section + 18
-                hub(if (partyCard) 44 else 43, x, y, 183)
-                art(if (partyCard) DialogArt.PARTY else DialogArt.FRIENDS, x + 9, y + 10)
-                label(
-                    card.title,
-                    Rect(x + 40, y + 5, 139, 17),
-                    DialogFont.HEADER,
-                    centered = false,
-                    shadow = true,
-                )
-                label(
-                    card.detail,
-                    Rect(x + 40, y + 22, 139, 17),
-                    if (DialogFont.LABEL.fit(card.detail, 384, false).ink.width <= 139)
-                        DialogFont.LABEL
-                    else DialogFont.HINT,
-                    TextColor.color(if (partyCard) 0xf1d6ff else 0xaaffda),
-                    centered = false,
-                    shadow = true,
-                )
-                controlHit(Rect(x, y, 183, 45), card.action)
+                val rect = Rect(x, socialTop, CardGrid.CARD_WIDTH, CardGrid.ROW_HEIGHT)
+                landscape(if (partyCard) 1 else 0, rect, false, TextColor.color(0xb0b0b0))
+                art(if (partyCard) DialogArt.PARTY else DialogArt.FRIENDS, x + 5, socialTop + 6)
+                cardText(card, rect, statusFont, if (partyCard) 0xf1d6ff else 0xaaffda)
             }
-            social(friends, 6, false)
-            social(party, 195, true)
-            world(canvas, Rect(6, section + 69, 372, 39), lobby, number - 1, DialogArt.CLOCK)
-            rule(6, 378, section + 117)
+            social(friends, CardGrid.GUTTER, false)
+            social(party, CardGrid.GUTTER + CardGrid.COLUMN_STEP, true)
+            world(
+                canvas,
+                Rect(CardGrid.GUTTER, lobbyTop, 372, CardGrid.ROW_HEIGHT),
+                lobby,
+                number - 1,
+                DialogArt.CLOCK,
+            )
             for ((index, control) in listOf(profile, settings).withIndex()) {
                 val x = 314 + 32 * index
                 footerButton(control, x, height) { y ->
@@ -138,6 +147,81 @@ object HubDialog {
             }
         }
         return canvas.render()
+    }
+
+    private fun textWidth(cardWidth: Int) = cardWidth - CardGrid.TEXT_INSET - 5
+
+    private fun detailFont(cardWidth: Int, vararg cards: DialogCard): DialogFont =
+        if (cards.all { GameDialog.fitsLabel(it.detail, textWidth(cardWidth), false, false) })
+            DialogFont.LABEL
+        else DialogFont.HINT
+
+    private fun DialogCanvas.cardText(card: DialogCard, rect: Rect, status: DialogFont, tint: Int) {
+        val top = rect.y + 6
+        val x = rect.x + CardGrid.TEXT_INSET
+        val width = textWidth(rect.width)
+        val selected = TextColor.color(0xffda68)
+        label(
+            card.title,
+            Rect(x, top, if (card.selected) width - 11 else width, 16),
+            DialogFont.HEADER,
+            if (card.selected) selected else TextColor.color(0xffffff),
+            centered = false,
+            shadow = true,
+            fixedBaseline = true,
+        )
+        val detailTop = top + 16 + if (status == DialogFont.HINT) 1 else 0
+        label(
+            card.detail,
+            Rect(x, detailTop, width, 10),
+            status,
+            if (card.selected) selected else TextColor.color(tint),
+            centered = false,
+            shadow = true,
+            fixedBaseline = true,
+        )
+        if (!card.selected) controlHit(rect, card.action)
+    }
+
+    // The pack has fixed hit widths. Overlap the last strip inside the caption so that
+    // short labels never make the empty space between adjacent controls clickable.
+    private fun DialogCanvas.captionHit(rect: Rect, icon: Rect, control: DialogControl) {
+        if (control.action == null) return
+        var left = rect.x
+        while (left < rect.right) {
+            val remaining = rect.right - left
+            val width =
+                when {
+                    remaining >= 108 -> 108
+                    remaining >= 78 -> 78
+                    remaining >= 36 -> 36
+                    else -> 28
+                }
+            controlHit(
+                Rect(minOf(left, rect.right - width), rect.y, width, rect.height),
+                icon,
+                control.action,
+            )
+            left += width
+        }
+    }
+
+    private fun DialogCanvas.actionCaption(
+        control: DialogControl,
+        iconX: Int,
+        height: Int,
+        danger: Boolean = false,
+    ) {
+        val width = DialogFont.LABEL.fit(control.label, 144, false).ink.width.coerceAtLeast(28)
+        val rect = Rect(iconX - 6 - width, height - 28, width, 10)
+        label(
+            control.label,
+            rect.copy(width = 144),
+            DialogFont.LABEL,
+            TextColor.color(if (danger) 0x821818 else 0x343238),
+            centered = false,
+        )
+        captionHit(rect, Rect(iconX, height - 37, 28, 28), control)
     }
 
     private fun DialogCanvas.footerButton(
@@ -151,6 +235,10 @@ object HubDialog {
         art(DialogArt.TAB_SQUARE, x, y, TextColor.color(if (danger) 0xff9898 else 0xffffff))
         drawIcon(y)
         val square = Rect(x, y, 28, 28)
+        tooltipControl(square, height, control)
+    }
+
+    private fun DialogCanvas.tooltipControl(square: Rect, height: Int, control: DialogControl) {
         val marker = GameDialog.outline(square, height, control.label, "")
         controlHit(square, square, control.action) { row ->
             Component.text()
@@ -197,7 +285,7 @@ object HubDialog {
         val top = noticeTop + if (feedback == null) 0 else 18
         val headingHeight = if (heading.isEmpty()) 0 else 18
         val rows = if (pager != null) 3 else maxOf(1, (cards.size + 1) / 2)
-        val actions = top + rows * 45 + if (pager != null) 27 else 0
+        val actions = top + rows * CardGrid.ROW_STEP + if (pager != null) 27 else 0
         val compact = tabs.isNotEmpty() && controls.size in 1..2
         val height =
             actions +
@@ -227,12 +315,17 @@ object HubDialog {
                 art(tab.icon, x - 12, tabsTop + 2)
                 label(
                     control.label,
-                    Rect(x - 58, tabsTop + 30, 116, 18),
+                    Rect(x - 54, tabsTop + 29, 108, 16),
                     DialogFont.LABEL,
                     ink,
                     bold = current,
                 )
-                controlHit(Rect(x - 14, tabsTop, 28, 28), control.action)
+                val icon = Rect(x - 14, tabsTop, 28, 28)
+                controlHit(icon, control.action)
+                // Keep the outline on the icon even when pointing at its caption.
+                val width = DialogFont.LABEL.fit(control.label, 108, current).ink.width
+                val hitWidth = width.coerceAtLeast(28)
+                captionHit(Rect(x - hitWidth / 2, tabsTop + 29, hitWidth, 16), icon, control)
             }
             if (feedback != null)
                 label(
@@ -245,7 +338,12 @@ object HubDialog {
             cards.forEachIndexed { i, card ->
                 world(
                     canvas,
-                    Rect(6 + 189 * (i % 2), top + 45 * (i / 2), 183, 36),
+                    Rect(
+                        CardGrid.GUTTER + CardGrid.COLUMN_STEP * (i % 2),
+                        top + CardGrid.ROW_STEP * (i / 2),
+                        CardGrid.CARD_WIDTH,
+                        CardGrid.ROW_HEIGHT,
+                    ),
                     card,
                     palette[i],
                     DialogArt.NAV_SOCIAL,
@@ -255,7 +353,8 @@ object HubDialog {
             }
             pager?.let {
                 val y = actions - 27
-                for ((x, b) in listOf(6 to it.previous, 276 to it.next)) {
+                for ((x, b) in
+                    listOf(CardGrid.PREVIOUS_X to it.previous, CardGrid.NEXT_X to it.next)) {
                     if (b.action != null) art(DialogArt.CONTROL, x, y)
                     label(
                         b.label,
@@ -266,13 +365,14 @@ object HubDialog {
                     )
                     controlHit(Rect(x, y, 96, 18), b.action)
                 }
-                label(it.label, Rect(104, y, 170, 18), DialogFont.LABEL, ink)
+                label(it.label, Rect(104, y, 176, 18), DialogFont.LABEL, ink)
             }
             if (compact) {
                 rule(6, 378, actions)
                 controls.forEachIndexed { index, control ->
-                    val x = 346 - 32 * (controls.lastIndex - index)
+                    val x = if (index == controls.lastIndex) 346 else 160
                     val destructive = control.label in danger
+                    actionCaption(control, x, height, destructive)
                     footerButton(control, x, height, destructive) { y ->
                         if (destructive) hub(if (controls.size == 2) 98 else 99, x + 4, y + 1, 20)
                         else art(DialogArt.REQUESTS, x + 2, y + 2)
@@ -323,10 +423,13 @@ object HubDialog {
         navigation: DialogNavigation? = null,
         icons: Map<String, ProfileIcon> = emptyMap(),
         packAvatars: Boolean = false,
+        feedback: String? = null,
         backdrop: ((DialogBackdrop?) -> Unit)? = null,
     ): Component {
         val rows = if (games.isEmpty() && stats.isEmpty()) 0 else if (games.size > 2) 2 else 1
-        val actions = 144 + if (rows == 0) 0 else 18 + rows * 45
+        val cardsTop = 144 + CardGrid.HEADING_HEIGHT
+        val noticeTop = if (rows == 0) 144 else cardsTop + rows * CardGrid.ROW_STEP
+        val actions = noticeTop + if (feedback == null) 0 else 18
         val compact = controls.size in 1..3 && controls.all { it.label in icons }
         val footer =
             actions +
@@ -364,45 +467,62 @@ object HubDialog {
                 shadow = true,
             )
             label(bio, Rect(91, 104, 280, 18), DialogFont.LABEL, centered = false, shadow = true)
-            if (games.isNotEmpty()) heading(gamesLabel, 144, 211)
+            if (games.isNotEmpty()) heading(gamesLabel, 144, 212, aboveCards = true)
             games.take(3).forEachIndexed { i, game ->
-                val x = 6 + i % 2 * 105
-                val y = 162 + i / 2 * 45
+                val x = CardGrid.GUTTER + i % 2 * (100 + CardGrid.GUTTER)
+                val y = cardsTop + i / 2 * CardGrid.ROW_STEP
                 hub(71 + GameDialog.modes.indexOf(game.id).coerceAtLeast(0), x, y, 100)
                 val icon = game.id in setOf("bedwars", "duel", "getdown", "survivalgames")
+                val available = if (icon) 66 else 94
                 label(
                     game.title,
-                    Rect(x + if (icon) 31 else 3, y, if (icon) 66 else 94, 36),
+                    Rect(x + if (icon) 31 else 3, y, available, 36),
                     DialogFont.LABEL,
                     shadow = true,
                 )
-                controlHit(Rect(x, y, 100, 36), game.action)
+                val tile = Rect(x, y, 100, 36)
+                if (GameDialog.fitsLabel(game.title, available, false, false))
+                    controlHit(tile, game.action)
+                else tooltipControl(tile, height, DialogControl(game.title, game.action))
             }
             if (stats.isNotEmpty()) {
-                heading(timeLabel, 144, 378, 220)
-                hub(78, 220, 162, 158)
+                heading(timeLabel, 144, 378, 220, aboveCards = true)
+                hub(78, 220, cardsTop, 158)
                 stats.take(2).forEachIndexed { i, (k, v) ->
                     val ink = TextColor.color(0x24212a)
                     label(
                         k,
-                        Rect(226, 162 + i * 17, 73, 18),
+                        Rect(226, cardsTop + i * 17, 73, 18),
                         DialogFont.LABEL,
                         ink,
                         centered = false,
                     )
-                    label(v, Rect(299, 162 + i * 17, 76, 18), DialogFont.LABEL, ink)
+                    label(v, Rect(299, cardsTop + i * 17, 76, 18), DialogFont.LABEL, ink)
                 }
             }
+            if (feedback != null)
+                label(
+                    feedback,
+                    Rect(6, noticeTop, 372, 18),
+                    DialogFont.HINT,
+                    TextColor.color(0x343238),
+                )
             if (compact) {
                 rule(6, 378, actions)
                 controls.forEachIndexed { index, control ->
-                    val x = 346 - 32 * (controls.lastIndex - index)
+                    // One slot per column leaves room for vanilla tooltips on either side.
+                    val x =
+                        when (controls.size) {
+                            1 -> 302
+                            2 -> if (index == 0) 54 else 302
+                            else -> 54 + 124 * index
+                        }
                     footerButton(control, x, height, control.label in danger) { y ->
                         when (icons.getValue(control.label)) {
                             ProfileIcon.MESSAGE -> hub(100, x + 4, y + 1, 20)
                             ProfileIcon.INVITE -> art(DialogArt.PARTY, x + 2, y + 2)
-                            ProfileIcon.REMOVE,
-                            ProfileIcon.KICK -> hub(101, x + 4, y + 1, 20)
+                            ProfileIcon.KICK -> hub(103, x + 4, y + 1, 20)
+                            ProfileIcon.REMOVE -> hub(101, x + 4, y + 1, 20)
                             ProfileIcon.PROMOTE -> hub(102, x + 4, y + 1, 20)
                         }
                     }
@@ -427,29 +547,15 @@ object HubDialog {
     ) {
         with(canvas) {
             landscape(index, rect, card.selected)
-            val inset = if (rect.width == 372) 1 else 0
-            if (portrait == null) art(icon, rect.x + 7 + inset, rect.y + 8 + inset)
+            if (portrait == null) art(icon, rect.x + 7, rect.y + 8)
             else if (packAvatars) hub(112 + avatarVariant(portrait), rect.x + 7, rect.y + 9, 20)
             else head(portrait, rect.x + 17, rect.y, false)
-            val color = TextColor.color(if (card.selected) 0xffda68 else 0xffffff)
-            label(
-                card.title,
-                Rect(rect.x + 39 + inset, rect.y + 3 + inset, rect.width - 55, 16),
-                DialogFont.HEADER,
-                color,
-                shadow = true,
-                centered = false,
+            cardText(
+                card,
+                rect,
+                detailFont(rect.width, card),
+                captions[Math.floorMod(index, captions.size)],
             )
-            label(
-                card.detail,
-                Rect(rect.x + 39 + inset, rect.y + 19 + inset, rect.width - 44, 14),
-                DialogFont.LABEL,
-                if (card.selected) color
-                else TextColor.color(captions[Math.floorMod(index, captions.size)]),
-                shadow = true,
-                centered = false,
-            )
-            if (!card.selected) controlHit(rect, card.action)
         }
     }
 }

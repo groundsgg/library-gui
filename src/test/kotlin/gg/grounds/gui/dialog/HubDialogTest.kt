@@ -7,12 +7,77 @@ import kotlin.test.assertTrue
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.ObjectComponent
+import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.`object`.ObjectContents
 import net.minestom.server.adventure.MinestomDataComponentValue
 
 class HubDialogTest {
+    @Test
+    fun `current lobby keeps the player count and location together`() {
+        for (detail in
+            listOf(
+                "12 players · You are here",
+                "12 Spieler · Du bist hier",
+                "12 jugadores · Estás aquí",
+                "12 joueurs · Tu es ici",
+            )) {
+            val model =
+                DialogModel(
+                    "Lobby",
+                    listOf(DialogTab("Region", true)),
+                    listOf(DialogCard("Lobby 2", detail, true)),
+                )
+            val body = CardDialog.renderLobbies(model, listOf(2))
+            assertTrue(
+                body.children().filterIsInstance<TextComponent>().any { it.content() == detail },
+                detail,
+            )
+        }
+    }
+
+    @Test
+    fun `community cards align titles and status lines across locales and counts`() {
+        val button = DialogControl("All")
+        for ((friends, party, status) in
+            listOf(
+                Triple("Friends", "Party", "Invitations"),
+                Triple("Freunde", "Party", "4 Mitglieder · 1 Einladung"),
+                Triple("Amis", "Groupe", "4 membres · 1 invitation"),
+                Triple("Amigos", "Grupo", "4 miembros · 1 invitación"),
+            )) {
+            val result =
+                HubDialog.render(
+                    "Play",
+                    button,
+                    emptyList(),
+                    "Community",
+                    DialogCard(friends, "0 online"),
+                    DialogCard(party, status),
+                    DialogCard("Switch lobby", "Lobby 1"),
+                    1,
+                    button,
+                    button,
+                )
+            var row = 0
+            val positions = mutableMapOf<String, Int>()
+            for (part in result.children().filterIsInstance<TextComponent>()) {
+                if (part.content() == "\n") row++
+                val font = part.font()?.value() ?: continue
+                if (font.startsWith("menu/concept_"))
+                    positions[part.content()] = row * 9 + font.last().digitToInt()
+            }
+            assertEquals(63 - positions.getValue("Play"), 90 - positions.getValue("Community"))
+            assertEquals(96, positions[friends])
+            assertEquals(positions[friends], positions[party])
+            assertEquals(positions["0 online"], positions[status])
+            assertTrue(positions.getValue(status) in 112..113)
+            assertEquals(141, positions["Switch lobby"])
+            assertEquals(157, positions["Lobby 1"])
+        }
+    }
+
     @Test
     fun `both confirmation outlines use the full dialog coordinates`() {
         val buttons =

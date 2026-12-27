@@ -98,7 +98,7 @@ object CardDialog {
         val statusHeight =
             if (model.status != null && grid.cards.isNotEmpty()) CardGrid.ROW_HEIGHT else 0
         val compact = numbers != null && model.tabs.size == 1
-        val start = if (compact) 63 else CardGrid.CONTENT_TOP
+        val start = if (compact) 45 + CardGrid.HEADING_HEIGHT else CardGrid.CONTENT_TOP
         val contentTop = start + statusHeight
         val gap = if (numbers == null) 0 else LINE
         val contentBottom = contentTop + maxOf(grid.rows, 1) * (CardGrid.ROW_HEIGHT + gap) - gap
@@ -117,12 +117,14 @@ object CardDialog {
         canvas.frame(height, if (compact) null else model.tabs.isNotEmpty())
         canvas.titleBar(model.title, navigation)
         if (compact) {
-            // Paint all three background strips before the heading spans the next text line.
-            repeat(3) { row ->
+            // Paint all background strips before the heading spans the next text line.
+            repeat((start - 36) / LINE) { row ->
                 canvas.compass(0xE100 + row, 3, 36, 189)
                 canvas.compass(0xE100 + row, 192, 36, 189)
             }
-            with(HubDialog) { canvas.heading(model.tabs.single().label, 45, 378) }
+            with(HubDialog) {
+                canvas.heading(model.tabs.single().label, 45, 378, aboveCards = true)
+            }
         } else canvas.tabs(model.tabs)
 
         val cards =
@@ -414,9 +416,9 @@ object CardDialog {
             )
         val rowHeight = if (exact) DialogArt.CONTROL.height else CardGrid.CONTROL_ROW_HEIGHT
         val top = if (exact) y + LINE else y
-        control(previous, 42, top, rowHeight)
+        control(previous, CardGrid.PREVIOUS_X, top, rowHeight)
         label(pagination.label, controlFace(144, top, rowHeight), DialogFont.HINT, MUTED)
-        control(next, WIDTH - 42 - 96, top, rowHeight)
+        control(next, CardGrid.NEXT_X, top, rowHeight)
     }
 
     private fun controlFace(x: Int, y: Int, rowHeight: Int): Rect {

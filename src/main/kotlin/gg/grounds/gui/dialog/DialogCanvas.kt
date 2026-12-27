@@ -185,11 +185,14 @@ internal class DialogCanvas(
         lines[y / 9].art += Draw(x, width + 1, sprite)
     }
 
-    fun landscape(index: Int, rect: Rect, selected: Boolean) {
+    fun landscape(
+        index: Int,
+        rect: Rect,
+        selected: Boolean,
+        tint: TextColor = NamedTextColor.WHITE,
+    ) {
         val wide = rect.width == 372
-        // The wide landscape starts three pixels above its font line.
-        val anchor = rect.y + if (wide) 3 else 0
-        require(anchor % 9 == 0 && rect.height == (if (wide) 39 else 36))
+        require(rect.y % CardGrid.LINE_HEIGHT == 0 && rect.height == CardGrid.ROW_HEIGHT)
         require(wide || rect.width == 183)
         val palette = Math.floorMod(index, 8)
         val base = if (wide) 16 + palette * 2 else palette + if (selected) 8 else 0
@@ -198,9 +201,10 @@ internal class DialogCanvas(
             val image =
                 Component.text((0xE000 + base + half).toChar())
                     .font(Key.key("grounds", "menu/hub"))
-                    .color(NamedTextColor.WHITE)
+                    .color(tint)
                     .shadowColor(ShadowColor.none())
-            lines[anchor / 9].art += Draw(rect.x + width * half, width + 1, image)
+            lines[rect.y / CardGrid.LINE_HEIGHT].art +=
+                Draw(rect.x + width * half, width + 1, image)
         }
     }
 
@@ -226,11 +230,14 @@ internal class DialogCanvas(
         bold: Boolean = false,
         centered: Boolean = true,
         shadow: Boolean = false,
+        fixedBaseline: Boolean = false,
     ) {
         val text = font.fit(value, rect.width, bold)
         if (text.runs.isEmpty()) return
         val x = if (centered) rect.centredX(text.ink.width) - text.ink.x else rect.x - text.ink.x
-        val y = rect.y + (rect.height - text.ink.height) / 2 - text.ink.y
+        // Shared baselines must not move when a translation contains descenders.
+        val y =
+            if (fixedBaseline) rect.y else rect.y + (rect.height - text.ink.height) / 2 - text.ink.y
         val dy = y % CardGrid.LINE_HEIGHT
         var cursor = x
         for ((content, vanilla, advance) in text.runs) {
@@ -386,7 +393,7 @@ internal class DialogCanvas(
                 shape >= 0 &&
                 target.y >= 9 &&
                 target.y % 9 % 2 == 0 &&
-                (target.bottom % 9 == 0 ||
+                (target.bottom % 9 % 2 == 0 ||
                     (target.y % 9 == 0 && face.width == 28 && target.height == 28))
         )
         // The shader positions the face relative to the full scrollable body.

@@ -244,13 +244,13 @@ class CardDialogTest {
                 )
                 assertEquals(
                     if ((page + 1) * 8 < count) action("next") else null,
-                    clickAt(body, 260, footer + offset),
+                    clickAt(body, 300, footer + offset),
                 )
             }
-            assertEquals(null, clickAt(body, 260, footer + 27))
+            assertEquals(null, clickAt(body, 300, footer + 27))
             assertEquals(
                 if ((page + 1) * 8 < count) action("next") else null,
-                clickAt(body, 260, footer + 1),
+                clickAt(body, 300, footer + 1),
             )
             if (count <= 1 || page == 2) assertEquals(null, clickAt(body, 30, footer - 1))
         }
@@ -286,15 +286,15 @@ class CardDialogTest {
         }
         check("close", 353, 9, 18, 18)
         assertEquals(null, clickAt(body, 20, 18))
-        check("games", 300, 45, 78, 18)
-        check("bed", 6, 72, 183, 81)
-        check("duel", 195, 72, 183, 81)
-        check("friends", 6, 180, 183, 45)
-        check("party", 195, 180, 183, 45)
-        check("lobby", 6, 231, 372, 39)
+        check("games", 300, 40, 78, 18)
+        check("bed", 6, 63, 183, 81)
+        check("duel", 195, 63, 183, 81)
+        check("friends", 6, 180, 183, 36)
+        check("party", 195, 180, 183, 36)
+        check("lobby", 6, 225, 372, 36)
         assertEquals(null, clickAt(body, 192, 288))
-        check("profile", 314, 287, 28, 28)
-        check("settings", 346, 287, 28, 28)
+        check("profile", 314, 269, 28, 28)
+        check("settings", 346, 269, 28, 28)
     }
 
     @Test
@@ -329,16 +329,17 @@ class CardDialogTest {
             )
         val body = CardDialog.renderLobbies(model, (1..9).toList())
         assertEquals(null, clickAt(body, 90, 54))
-        assertEquals(action("join0"), clickAt(body, 90, 63))
-        assertEquals(null, clickAt(body, 90, 99))
-        assertEquals(action("join2"), clickAt(body, 90, 108))
+        assertEquals(action("join0"), clickAt(body, 90, 72))
+        assertEquals(null, clickAt(body, 90, 108))
+        assertEquals(null, clickAt(body, 90, 116))
+        assertEquals(action("join2"), clickAt(body, 90, 117))
         val last = CardDialog.renderLobbies(model.copy(pageIndex = 1), (1..9).toList())
-        assertEquals(action("join8"), clickAt(last, 90, 63))
-        assertEquals(null, clickAt(last, 90, 108))
+        assertEquals(action("join8"), clickAt(last, 90, 72))
+        assertEquals(null, clickAt(last, 90, 117))
     }
 
     @Test
-    fun `social navigation only reacts inside inactive icon squares`() {
+    fun `social navigation links inactive icons and captions but leaves gaps inert`() {
         val body =
             HubDialog.people(
                 "Friends",
@@ -362,10 +363,47 @@ class CardDialogTest {
         assertEquals(null, clickAt(body, 206, 45))
         assertEquals(null, clickAt(body, 192, 73))
         assertEquals(action("sent"), clickAt(body, 312, 45))
+        assertEquals(action("requests"), clickAt(body, 192, 82))
+        assertEquals(null, clickAt(body, 72, 82))
+        assertEquals(null, clickAt(body, 252, 82))
     }
 
     @Test
-    fun `profile actions only respond inside their three footer squares`() {
+    fun `profile favourites share column and row gaps with player cards`() {
+        val body =
+            HubDialog.profile(
+                "Finn",
+                net.kyori.adventure.text.`object`.ObjectContents.playerHead()
+                    .id(java.util.UUID.randomUUID())
+                    .build(),
+                "Online",
+                "",
+                "Games",
+                List(3) {
+                    if (it == 2)
+                        GameCard("survivalgames", "SurvivalGames", action = action("game2"))
+                    else GameCard("bedwars", "BedWars", action = action("game$it"))
+                },
+                "Time",
+                emptyList(),
+                "Actions",
+                emptyList(),
+                emptySet(),
+            )
+        assertEquals(null, clickAt(body, 20, 170))
+        assertEquals(action("game0"), clickAt(body, 105, 171))
+        for (x in 106..111) assertEquals(null, clickAt(body, x, 171))
+        assertEquals(action("game1"), clickAt(body, 112, 171))
+        for (y in 207..215) assertEquals(null, clickAt(body, 20, y))
+        assertEquals(action("game2"), clickAt(body, 20, 216))
+        val tooltip =
+            hitStrips(body).first { it.clickEvent() == action("game2") }.hoverEvent()!!.value()
+                as Component
+        assertTrue("SurvivalGames" in texts(tooltip))
+    }
+
+    @Test
+    fun `profile actions only use icon targets and keep their tooltips`() {
         val body =
             HubDialog.profile(
                 "Finn",
@@ -388,8 +426,16 @@ class CardDialogTest {
                         "remove" to HubDialog.ProfileIcon.REMOVE,
                     ),
             )
+        assertEquals(null, clickAt(body, 170, 166))
+        assertEquals(null, clickAt(body, 260, 166))
+        assertFalse("message" in texts(body))
+        assertEquals(null, clickAt(body, 280, 166))
         for ((i, key) in listOf("message", "invite", "remove").withIndex()) {
-            val x = 282 + i * 32
+            val x = 54 + i * 124
+            val tooltip =
+                hitStrips(body).first { it.clickEvent() == action(key) }.hoverEvent()!!.value()
+                    as Component
+            assertTrue(key in texts(tooltip))
             assertEquals(action(key), clickAt(body, x, 152))
             assertEquals(action(key), clickAt(body, x + 27, 179))
             assertEquals(null, clickAt(body, x + 28, 166))
@@ -410,9 +456,10 @@ class CardDialogTest {
                 tabs = mapOf(HubDialog.SocialTab.PARTY to DialogControl("Party")),
                 danger = setOf("disband"),
             )
-        assertEquals(action("invite"), clickAt(body, 314, 197))
-        assertEquals(action("invite"), clickAt(body, 341, 224))
-        assertEquals(null, clickAt(body, 342, 210))
+        assertEquals(action("invite"), clickAt(body, 160, 197))
+        assertEquals(action("invite"), clickAt(body, 187, 224))
+        assertEquals(null, clickAt(body, 188, 210))
+        assertEquals(action("disband"), clickAt(body, 330, 210))
         assertEquals(null, clickAt(body, 345, 210))
         assertEquals(action("disband"), clickAt(body, 346, 197))
         assertEquals(action("disband"), clickAt(body, 373, 224))
@@ -439,7 +486,7 @@ class CardDialogTest {
         assertEquals(null, clickAt(partial, 200, 140))
         for (page in listOf(full, partial)) {
             assertEquals(action("previous"), clickAt(page, 10, 180))
-            assertEquals(action("next"), clickAt(page, 280, 180))
+            assertEquals(action("next"), clickAt(page, 300, 180))
             assertEquals(action("refresh"), clickAt(page, 180, 225))
         }
         fun lines(body: Component) = texts(body).count { it == "\n" }
